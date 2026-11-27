@@ -28,7 +28,7 @@ Move implementation into focused files for local persistence, identity, secrets,
 - New `src/file-job-queue.js`, `src/file-stores.js`, `src/local-identity.js`, `src/local-secrets.js`, `src/in-memory-database.js`, `src/in-memory-rate-limiter.js`, and `src/security-review.js`
 - `test/production-infrastructure.test.js` and focused direct-import tests
 - Concurrent/adversarial audit-chain regression coverage
-- `docs/platform-specification.md`, `docs/production-readiness-specification.md`, `docs/user-guide.md`, `docs/security-review-runbook.md`, `docs/workspace-setup.md`
+- `docs/platform-specification.md`, `docs/v2-team-server-plan.md` (merged from the production readiness spec on 2026-11-27), `docs/user-guide.md`, `docs/security-review-runbook.md`, `docs/workspace-setup.md`
 
 ## Test Plan
 

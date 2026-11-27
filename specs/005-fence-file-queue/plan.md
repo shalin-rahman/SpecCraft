@@ -44,7 +44,7 @@ Protect each queue mutation with an exclusive sibling lock file, persist through
 src/production-infrastructure.js
 test/production-infrastructure.test.js
 docs/platform-specification.md
-docs/production-readiness-specification.md
+docs/v2-team-server-plan.md   (merged from production-readiness-specification.md on 2026-11-27)
 docs/workspace-setup.md
 ```
 

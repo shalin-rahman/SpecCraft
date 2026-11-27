@@ -25,7 +25,7 @@ Close the two final review findings in local file persistence: recover unchanged
 - `src/production-infrastructure.js`
 - `test/production-infrastructure.test.js`
 - `docs/platform-specification.md`
-- `docs/production-readiness-specification.md`
+- `docs/v2-team-server-plan.md` (merged from the production readiness spec on 2026-11-27)
 - `docs/workspace-setup.md`
 
 ## Test Plan

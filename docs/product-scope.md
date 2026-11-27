@@ -1,0 +1,435 @@
+# SpecCraft v1 product scope
+
+**Status**: Approved scope for v1. Nothing in this document is implemented unless the "Current state" column says so.
+**Date**: 2026-11-27
+**Sources**: [Product Specification v1.0](SpecCraft_Product_Specification_v1.0.docx), [evaluation problems](evaluations_requirment_engineerings.md), [implementation principles](review-feedback.md), and the decision log at the end of this file.
+
+This file is the single definition of what v1 is. Each capability has its own Spec Kit folder under `specs/008-…` to `specs/019-…` with the spec, plan and tasks. Those folders use the shared contracts in section 6 of this file. If a spec and this file disagree, fix the spec.
+
+## 1. What SpecCraft v1 is
+
+SpecCraft keeps a project's approved requirements, rules, workflows, APIs, tests, decisions and evidence in the repository, under `.spec/`, as plain JSON in Git. Any AI agent or person can read the same approved knowledge through a CLI, an MCP server, an HTTP API or a local review UI. SpecCraft reviews specifications for quality, proposes candidate knowledge from existing code, compares the approved spec with the code, works out impact, and builds token-budgeted context for agents.
+
+SpecCraft never treats parser output, agent output or LLM output as approved knowledge. Only a human approval makes an item `approved`.
+
+## 2. Who uses it
+
+| Persona | Main job | Main interface |
+| --- | --- | --- |
+| Developer using AI agents | Give every agent the same approved requirements and a small, correct context | CLI, MCP |
+| Tech lead or reviewer | Approve, reject and fix requirements; read findings and impact | Web review UI, CLI |
+| Business analyst | Capture requirements in plain language, answer clarifications | Web review UI, CLI |
+| AI coding agent | Read approved knowledge, propose changes, record advisory reviews | MCP |
+| CI pipeline | Fail a build when the spec and the code disagree | CLI (`speccraft verify`) |
+
+## 3. Scope
+
+### 3.1 In v1
+
+The ten Product Specification MVP criteria (section 27 of the Product Specification), made testable in section 5:
+
+1. Initialize a project and store the canonical spec in Git.
+2. Query requirements through MCP.
+3. Two agents with no shared history get the same approved requirements.
+4. Review an existing spec and get actionable findings.
+5. Analyze existing code and get candidate requirements with source evidence.
+6. Compare the approved spec with the code and find missing, partial, contradictory and undocumented behavior.
+7. Build task context within a configurable token budget.
+8. Import and export Spec Kit artifacts without a hard dependency on Spec Kit.
+9. Version and audit every material spec change.
+10. Work as a local-only install with no cloud service.
+
+Also in v1: a local web review UI, an optional bring-your-own LLM provider, an optional single-team server with per-person tokens (D-21), generated agent instruction files (AGENTS.md, CLAUDE.md), and release on npm under MIT.
+
+### 3.2 Later
+
+| Release | Content |
+| --- | --- |
+| v1.1 | Python AST parsing (replace the lexical extractor), more languages through the CodeEvidenceProvider port, a Graphify adapter, OpenAPI import, Git commit evidence |
+| v2 | Team server: user accounts, OIDC, tenants, managed database, distributed rate limiting, external secrets. See [v2 team server plan](v2-team-server-plan.md) |
+
+### 3.3 Not in scope
+
+- A coding agent, an IDE, or a Git host.
+- Hosting or training models. SpecCraft calls a provider the user configures.
+- Accepting inferred knowledge without a human approval.
+- Running scanned project code.
+
+## 4. Capabilities
+
+Each row is one Spec Kit folder. "FR" is the Product Specification functional requirement it covers.
+
+| Spec | Capability | FR | Current state (2026-11-27) |
+| --- | --- | --- | --- |
+| [008](../specs/008-spec-store/spec.md) | `.spec/` store: schema, IDs, file layout, audit, versions | FR-001, FR-004, FR-009, FR-021, FR-023 | Not started. In-memory `createSpecProject` and a single-file `ProjectRepository` exist |
+| [009](../specs/009-item-lifecycle/spec.md) | Lifecycle, reviews, change sets, clarifications, service layer | FR-002, FR-003, FR-004, FR-009, FR-020 | Partial. `transitionReviewState` enforces human approval and evidence on graph nodes only |
+| [010](../specs/010-cli/spec.md) | `speccraft` CLI | FR-001, FR-002, FR-017, FR-022, FR-023 | Not started |
+| [011](../specs/011-mcp-http-adapters/spec.md) | MCP stdio server and HTTP API over the service layer | FR-017, FR-019, FR-024 (single team) | Partial. HTTP server with scan routes; no MCP |
+| [012](../specs/012-spec-review-findings/spec.md) | Spec review engine and findings | FR-003, FR-005, FR-006, FR-007, FR-008 | Partial. `analyzeRequirement` checks 7 vague words, actor and condition by regex |
+| [013](../specs/013-brownfield-candidates/spec.md) | Brownfield candidates with evidence | FR-011, FR-012 | Partial. One low-confidence candidate per symbol |
+| [014](../specs/014-spec-vs-code/spec.md) | Spec-vs-code comparison | FR-013, FR-014, FR-022 | Not started. `analyzeTraceability` is test-only |
+| [015](../specs/015-context-compiler/spec.md) | Token-budgeted context | FR-016 | Partial. Substring search with no budget |
+| [016](../specs/016-impact-incremental-sync/spec.md) | Impact analysis and incremental sync | FR-014, FR-015 | Partial. Graph traversal and file-hash drift |
+| [017](../specs/017-speckit-agent-interop/spec.md) | Spec Kit import/export, agent instruction files | FR-018, FR-019 | Not started |
+| [018](../specs/018-web-review-ui/spec.md) | Local web review UI | FR-002, FR-020 | Not started. `index.html` is a marketing page with a demo |
+| [019](../specs/019-release-quality-gates/spec.md) | npm package, CI, benchmarks, evaluation sets, coverage | FR-022, NFRs | Not started. 44 tests pass; no CI |
+
+**Build order**: 008 → 009 → 010 → 012 → 013 → 014 → 016 → 015 → 011 → 017 → 018. Spec 019 runs alongside from the start (CI first, release last). The core comes before adapters and UI, as [review-feedback.md](review-feedback.md) asks: knowledge core first, thin adapters after.
+
+## 5. v1 acceptance criteria
+
+Each criterion names the test that proves it. All run in `npm test` against the shared fixture (section 7) unless marked "benchmark".
+
+| ID | Criterion | Proof |
+| --- | --- | --- |
+| AC-01 | `speccraft init` in a Git repo creates `.spec/project.json`, `.spec/items/`, `.spec/links/`, `.spec/changesets/`, an empty `.spec/audit.jsonl`, and adds `.spec/.cache/` to `.gitignore`. Running it twice changes nothing and exits 0 | `test/cli-init.test.js` |
+| AC-02 | Every write to `.spec/` produces byte-identical output for the same input: sorted keys, 2-space indent, LF, trailing newline | `test/spec-store.test.js` "stable serialization" |
+| AC-03 | An MCP client calls `spec-requirement-get` and `spec-search` over stdio and gets the approved requirement | `test/mcp-server.test.js` |
+| AC-04 | Two MCP sessions with different client names, started with no shared state, return identical JSON for `spec-requirement-get REQ-0001` | `test/mcp-server.test.js` "two agents" |
+| AC-05 | `speccraft review` on the fixture's `docs/requirements.md` reports at least: one vague-term finding, one missing-actor finding, one missing-acceptance-criteria finding, and one contradiction (REQ-104 vs REQ-121). Each finding has a category, severity, target, evidence and suggested fix | `test/review-engine.test.js` |
+| AC-06 | `speccraft reverse` on the fixture creates candidate items at status `proposed`, source `reverse-engineered`, confidence < 0.8, each with at least one evidence record that has a path, line range and content hash | `test/brownfield.test.js` |
+| AC-07 | `speccraft sync` on the fixture classifies each approved requirement as covered, partial, missing, contradiction, stale or unverifiable, and lists undocumented code symbols. The fixture has at least one of each of: missing, partial, contradiction, undocumented | `test/spec-vs-code.test.js` |
+| AC-08 | `speccraft context REQ-0001 --budget 2000` returns a manifest whose `estimatedTokens` ≤ 2000, lists every dropped item with a reason, always includes open conflicts, and is byte-identical across two runs | `test/context-compiler.test.js` |
+| AC-09 | `speccraft export --target speckit` writes `specs/<NNN>-<slug>/spec.md` for approved requirements; `speccraft import --source speckit` reads them back as `proposed` items with source `imported`. Neither command needs Spec Kit installed | `test/speckit-bridge.test.js` |
+| AC-10 | Every create, update, transition, review, link, import and sync write appends one hash-chained record to `.spec/audit.jsonl`; `speccraft doctor` verifies the chain and reports the first broken record | `test/spec-store.test.js`, `test/cli-doctor.test.js` |
+| AC-11 | With no network and no provider configured, every command in section 6.6 works. Tests run with outbound network blocked | CI job `offline` |
+| AC-12 | A non-human actor cannot set status `approved`; the call fails with `HUMAN_APPROVAL_REQUIRED` and nothing is written | `test/lifecycle.test.js` |
+| AC-13 | An agent cannot review an item it proposed; the call fails with `SELF_REVIEW_FORBIDDEN` | `test/lifecycle.test.js` |
+| AC-14 | Two writers updating the same item with the same `expectedVersion`: one succeeds, the other gets `VERSION_CONFLICT` | `test/spec-store.test.js` |
+| AC-15 | The web review UI lists items, shows a trace view, lets a human approve a proposed item, and passes axe-core with zero serious or critical violations | `test/web-ui.test.js` + manual Playwright check |
+| AC-16 | Performance and quality targets in section 8 pass | benchmark, CI job `bench` |
+| AC-17 | `npx speccraft@<version> --help` works on Windows, macOS and Linux with Node 22 and 24 | CI matrix |
+
+## 6. Shared contracts
+
+All specs use these. Do not redefine them in a spec; link here.
+
+### 6.1 Store layout
+
+```text
+.spec/
+  project.json                 project metadata and schema version
+  agents.json                  optional; agent permissions (section 6.5)
+  items/<type>/<ID>.json       one file per item
+  links/<LINK-ID>.json         one file per trace link
+  changesets/<CS-ID>.json      one file per change set
+  audit.jsonl                  hash-chained audit log, one JSON record per line
+  .cache/                      derived data, gitignored (graph, scan, verification, idempotency)
+  .lock                        store write lock, gitignored
+  audit.jsonl.lock             audit append lock, gitignored
+```
+
+`project.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "membership-app",
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "counters": { "REQ": 3, "RULE": 1, "LINK": 4, "CS": 0 },
+  "settings": { "defaultBudget": 4000, "scan": { "maxFiles": 10000, "maxFileBytes": 512000 } }
+}
+```
+
+Serialization: keys sorted recursively, 2-space indent, `\n` line endings, one trailing newline, UTF-8 without BOM. Writes go through `persistAtomically` in `src/file-job-queue.js` under a `.spec/.lock` taken with `FileJobQueue.withLock`, which gets an explicit `lockPath` option for this. `speccraft init` adds `.spec/.cache/`, `.spec/.lock` and `.spec/audit.jsonl.lock` to `.gitignore`.
+
+### 6.2 Item types and IDs
+
+| Type | Prefix | Folder | Notes |
+| --- | --- | --- | --- |
+| requirement | REQ | `items/requirement/` | |
+| rule | RULE | `items/rule/` | business rule |
+| workflow | WF | `items/workflow/` | states and transitions |
+| entity | ENT | `items/entity/` | |
+| actor | ACT | `items/actor/` | |
+| api | API | `items/api/` | method + path |
+| data-contract | DATA | `items/data-contract/` | |
+| test-spec | TEST | `items/test-spec/` | Given/When/Then |
+| decision | ADR | `items/decision/` | |
+| clarification | CLAR | `items/clarification/` | question + answer |
+| evidence | EVD | `items/evidence/` | |
+| finding | FIND | `items/finding/` | |
+
+Links use `LINK`, change sets use `CS`. IDs are `<PREFIX>-<n>` with `n` zero-padded to 4 digits and growing past 9999 without padding change (`REQ-10000`). The next number comes from `project.json` counters under the store lock. IDs are never reused, even after deprecation.
+
+Code and test endpoints of links use the `code:` prefix and the code-graph node ID: `code:src/membership.js`, `code:src/membership.js#closeMembership`, `code:test/membership.test.js`. These are not item files; they resolve against the code graph cache.
+
+### 6.3 Item envelope
+
+Every item file has these fields. Type-specific fields are defined in [spec 008 data model](../specs/008-spec-store/data-model.md).
+
+```json
+{
+  "id": "REQ-0001",
+  "type": "requirement",
+  "title": "Close membership with zero balance",
+  "statement": "A member may close membership only when the outstanding balance is zero and an authorized officer approves the closure.",
+  "status": "approved",
+  "source": "human",
+  "confidence": 1,
+  "version": 3,
+  "tags": ["membership"],
+  "evidence": ["EVD-0001"],
+  "reviews": [],
+  "history": [],
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": { "id": "shalin", "kind": "human" },
+  "updatedAt": "2026-11-27T11:00:00.000Z",
+  "updatedBy": { "id": "shalin", "kind": "human" }
+}
+```
+
+- `status`: `draft | proposed | approved | deprecated | rejected`.
+- `source`: `human | imported | inferred | reverse-engineered`. `inferred` means an LLM produced it.
+- `confidence`: number 0 to 1. `human` items default to 1. Others are set by the producer and capped at 0.8 until approved.
+- `version`: integer from 1, incremented on every write to the item.
+- Relationships are never stored in item fields. They live only in link files. API responses add a derived `links` view.
+
+### 6.4 Lifecycle
+
+```text
+draft ──propose──> proposed ──approve (human)──> approved ──deprecate──> deprecated
+  ^                   │
+  └────rework──── rejected <──reject── (proposed)
+```
+
+- An item whose `source` is not `human` is created at `proposed`. Human items start at `draft`.
+- `approve` needs: a human actor, at least one evidence ID, and a non-empty rationale. Missing any one fails with `HUMAN_APPROVAL_REQUIRED`, `EVIDENCE_REQUIRED` or `RATIONALE_REQUIRED`. Checks run in this order and the first failure wins: actor, item exists, lifecycle state, evidence, rationale. An agent that approves an ID that does not exist gets `HUMAN_APPROVAL_REQUIRED`, not `NOT_FOUND` (D-31).
+- Editing an `approved` item does not change it in place. It opens a change set (section 6.7). Applying the change set needs a human approval.
+- Verification is derived, not stored on the item: `unverified | verified | stale | conflicted`, computed by sync into `.spec/.cache/verification.json`.
+- The graph keeps the 13 review states in `src/knowledge-graph.js` for graph nodes and edges. Mapping when an item becomes a graph node: draft → `candidate`, proposed → `proposed`, approved → `approved` (or `verified`, `stale`, `conflicted` from the derived verification), deprecated → `deprecated`, rejected → `rejected`.
+
+### 6.5 Actors and permissions
+
+| Interface | Actor kind | Actor ID |
+| --- | --- | --- |
+| CLI | `human`, unless `SPECCRAFT_AGENT_ID` is set, then `agent` | `--actor <id>` if it exists in `agents.json`; else `human:<git config user.name>`, else `human:<OS username>` |
+| MCP | always `agent` | `agent:<SPECCRAFT_AGENT_ID>` if set, else `agent:<clientInfo.name>` |
+| HTTP | the actor bound to the `Authorization: Bearer <token>` token in `agents.json` | from `agents.json` |
+| Web UI | the actor bound to the token the person pastes once; kept in `sessionStorage` and sent as a Bearer token | from `agents.json` |
+
+The `<kind>:<name>` form above is how actors are written in `agents.json` keys and `--actor`. Inside the service and in item history, an actor is the object `{ kind, id }`, with the kind not repeated in `id`.
+
+The HTTP server ignores any `X-SpecCraft-Actor` header. A missing or unknown token returns `AUTH_REQUIRED` (401). The token is checked before anything else, so a caller with no token gets 401 even when the store is not initialized (D-29). The local CLI and MCP stdio run with the file permissions of the person at the machine, so they do not need a token.
+
+`.spec/agents.json` binds tokens to actors and grants agent permissions. Only a SHA-256 hash of each token is stored:
+
+```json
+{
+  "actors": [
+    { "id": "human:shalin", "kind": "human", "tokenHash": "sha256:<hex>", "createdAt": "2026-11-27T10:00:00.000Z" },
+    { "id": "agent:claude-code", "kind": "agent", "tokenHash": "sha256:<hex>", "createdAt": "2026-11-27T10:00:00.000Z", "permissions": ["read", "propose", "review"] }
+  ],
+  "defaultAgentPermissions": ["read", "propose"]
+}
+```
+
+`speccraft token create --actor <id> --kind human|agent` adds the actor if missing, prints a new token once (32 random bytes, base64url) and stores only its hash. `speccraft token revoke --actor <id>` removes the hash. `agents.json` holds hashes, not secrets, so it may be committed; teams that prefer not to can gitignore it.
+
+Permissions: `read`, `propose` (create proposed items, links, change sets, clarifications, evidence), `review` (record advisory reviews on items it did not propose). No agent permission allows `approve` or `reject`.
+
+Limit, stated plainly: whoever holds a human's token acts as that human. Tokens do not expire in v1; revoke and reissue them. v2 adds SSO and expiring sessions.
+
+### 6.6 Service layer
+
+One module, `src/spec-service.js`, exports `createSpecService({ root, clock, actor })`. CLI, MCP and HTTP call only this. Method names, inputs and outputs are defined in [spec 009 contracts](../specs/009-item-lifecycle/contracts/service.md). Every mutating method accepts `{ dryRun = false, idempotencyKey }` and returns `{ result, writes, auditRecord }`.
+
+### 6.7 Change sets
+
+```json
+{
+  "id": "CS-0001",
+  "title": "Officer approval also required",
+  "status": "open",
+  "operations": [ { "op": "update", "target": "REQ-0001", "baseVersion": 3, "patch": { "statement": "…" } } ],
+  "rationale": "Policy change 2026-11",
+  "reviews": [],
+  "createdBy": { "id": "claude-code", "kind": "agent" },
+  "createdAt": "…",
+  "appliedAt": null
+}
+```
+
+`op`: `create | update | deprecate | link | unlink`. Status: `open | applied | rejected | conflicted`. Apply fails with `VERSION_CONFLICT` and sets `conflicted` if any target's version moved past `baseVersion`.
+
+### 6.8 Error codes
+
+All interfaces use the same codes. HTTP and MCP bodies are `{ "error": { "code", "message", "details" } }`. MCP returns them as a tool result with `isError: true`.
+
+| Code | HTTP | CLI exit | Meaning |
+| --- | --- | --- | --- |
+| `VALIDATION_FAILED` | 400 | 2 | Input or item fails schema; `details.fields` lists each field and rule |
+| `PATH_OUTSIDE_ROOT` | 400 | 2 | Path resolves outside the repository root |
+| `AUTH_REQUIRED` | 401 | 1 | Missing `Authorization` header, or a token whose hash is not in `agents.json` |
+| `PERMISSION_DENIED` | 403 | 5 | Agent lacks the permission in `agents.json` |
+| `HUMAN_APPROVAL_REQUIRED` | 403 | 5 | Non-human tried to approve or apply |
+| `SELF_REVIEW_FORBIDDEN` | 403 | 5 | Reviewer is the proposer |
+| `NOT_FOUND` | 404 | 3 | Item, link, change set or route not found. A known HTTP path called with the wrong method also gets 404, with `details.allowed` listing the methods; there is no 405 |
+| `VERSION_CONFLICT` | 409 | 4 | `expectedVersion` or `baseVersion` is stale; `details.currentVersion` holds the stored version |
+| `INVALID_TRANSITION` | 409 | 4 | Lifecycle does not allow it |
+| `IDEMPOTENCY_MISMATCH` | 409 | 4 | Same key reused with a different payload |
+| `STORE_NOT_INITIALIZED` | 409 | 6 | No `.spec/project.json`; run `speccraft init` |
+| `PAYLOAD_TOO_LARGE` | 413 | 2 | Body over the limit |
+| `EVIDENCE_REQUIRED` | 422 | 2 | Approve with no evidence |
+| `RATIONALE_REQUIRED` | 422 | 2 | Approve or reject with no rationale |
+| `BUDGET_TOO_SMALL` | 422 | 2 | Token budget cannot hold the target item alone |
+| `RATE_LIMITED` | 429 | 1 | Sends a `Retry-After` header with the seconds until the window resets |
+| `STORE_CORRUPT` | 500 | 7 | Unparseable item or broken audit chain |
+| `PROVIDER_UNAVAILABLE` | 503 | 8 | LLM requested but no provider configured or all failed |
+| `INTERNAL` | 500 | 1 | Anything else; message has no stack trace or secret |
+
+CLI exit 10 means the command ran and found problems at or above `--fail-on` severity (used by `validate`, `review`, `verify`).
+
+Errors are thrown as `SpecError` from `src/spec-errors.js`: `new SpecError(code, message, details)`. Each adapter maps the code with the table above.
+
+### 6.9 Interface names
+
+CLI commands, MCP tools and HTTP routes map one-to-one to service methods. The full table is in [spec 011 contracts](../specs/011-mcp-http-adapters/contracts/). MCP tool names use kebab-case (`spec-requirement-get`), which MCP clients accept where dots are often rejected. The Product Specification names (`spec.requirement.get`) map to them by replacing `.` and `_` with `-`. Service methods stay camelCase (`getRequirement`); `src/mcp-server.js` holds the name map and exports `listToolNames()`.
+
+### 6.10 Evidence
+
+```json
+{
+  "id": "EVD-0001",
+  "type": "evidence",
+  "kind": "code",
+  "locator": { "path": "src/membership.js", "startLine": 12, "endLine": 30, "symbol": "closeMembership" },
+  "excerpt": "export function closeMembership(member, officer) {…",
+  "contentHash": "sha256:…",
+  "capturedAt": "…"
+}
+```
+
+`kind`: `code | test | doc | human-note | llm`. `excerpt` is at most 500 characters and passes through `redactSecrets` (`src/redaction.js`) before it is stored. `contentHash` is the SHA-256 of the full located text, so sync can mark evidence stale when it changes.
+
+### 6.11 Token estimate
+
+`estimateTokens(text) = Math.ceil(text.length / 4)`, in `src/token-estimate.js`. It is provider-independent and deterministic. It is an estimate; budgets keep a 10% margin.
+
+## 7. Shared test fixture
+
+`test/fixtures/membership-app/` is a small JavaScript app built from the worked example in [evaluations_requirment_engineerings.md](evaluations_requirment_engineerings.md) section 7 (one requirement through the whole system). Spec 008 task T001 creates it. It contains:
+
+- `docs/requirements.md` with REQ-104 (closure needs zero balance and officer approval), REQ-121 (closed members may create transactions, which contradicts REQ-104's intent), a vague requirement ("process membership quickly") and one with no actor.
+- `src/membership.js` with `closeMembership` (checks balance, does not check officer approval: partial), `reopenMembership` (no requirement: undocumented).
+- `src/routes.js` exposing `POST /members/:id/close`.
+- `test/membership.test.js` covering the zero-balance path only.
+- `.spec/` with approved REQ-0001 (REQ-104), RULE-0001, WF-0001, API-0001, and REQ-0002 approved with no implementation (missing).
+
+The seven evaluation problems in that document (ambiguity, incompleteness, contradiction, requirement to code, requirement to test, change impact, brownfield reconstruction) each have a labelled set in `benchmarks/labelled/` (spec 019). An eighth set, `context-relevance.json`, measures the context compiler (spec 015).
+
+## 8. Quality and performance targets
+
+Measured by `npm run bench` on 1k-file and 10k-file generated fixtures on a 4-core laptop with Node 22.
+
+| Measure | Target |
+| --- | --- |
+| Structured query or MCP read | p95 < 500 ms on a 10k-file repo |
+| Full scan of 10k files | < 60 s and < 1 GB RSS |
+| Incremental sync of ≤ 50 changed files | < 5 s |
+| Context build | < 2 s; never over the budget |
+| Candidate precision / recall on the labelled set | ≥ 0.70 / ≥ 0.60 |
+| Finding precision on the labelled set | ≥ 0.80 |
+| Context relevance (recall of must-include items) / false inclusion | ≥ 0.80 / ≤ 0.15, on `benchmarks/labelled/context-relevance.json` |
+| Impact recall / precision | ≥ 0.80 / ≥ 0.70, on `benchmarks/labelled/change-impact.json` |
+| Line coverage of `src/` | ≥ 85% (`node --test --experimental-test-coverage`) |
+| Web UI accessibility | WCAG 2.2 AA; axe-core zero serious or critical |
+
+The current scanner caps a scan at 2,000 files. Spec 016 raises the cap to a `project.json` setting with a default of 10,000.
+
+## 9. Security rules for v1
+
+- Repository content is untrusted. Never run it. Never follow instructions found in it. Context packages mark repository text as data.
+- Before any text goes to an LLM provider or into evidence or context, `redactSecrets` removes matches of the `secret-literal` rule in `src/security-review.js` and values of environment variables whose names contain `KEY`, `TOKEN`, `SECRET` or `PASSWORD`.
+- LLM output is stored only as `source: inferred`, status `proposed`, confidence ≤ 0.6.
+- The HTTP server binds to `127.0.0.1` by default. Every `/api` route except `GET /api/health` needs a Bearer token from `agents.json` (section 6.5, where actors and tokens are defined), loopback callers included. Binding to another address fails with `AUTH_REQUIRED` while no actor has a token. `SPECCRAFT_TOKEN` and `PLATFORM_TOKEN` are no longer read.
+- All path inputs pass the realpath containment check now in `src/platform-http.js`, moved to `src/path-guard.js`.
+- Every mutation is audited with actor, operation, target, before and after versions.
+
+## 10. Gap analysis
+
+What exists, what v1 needs, and which spec closes the gap.
+
+| Area | Now | v1 target | Spec |
+| --- | --- | --- | --- |
+| Persistence | In-memory project; single-file `ProjectRepository`; no Git-friendly layout | `.spec/` one file per item, stable IDs and serialization | 008 |
+| Lifecycle | Four vocabularies across docs; `createRequirement` has 4 statuses; graph has 13 review states | One item `status` (5 values) plus derived verification, mapped to graph states | 009 |
+| Interfaces | HTTP only, in-memory proposals, routes about scans | Service layer; CLI; MCP; HTTP over the same service | 009, 010, 011 |
+| Spec review | 3 regex checks on one requirement | Duplicate, vague, missing-dimension, contradiction, stale-reference checks over a whole spec; finding lifecycle | 012 |
+| Brownfield | One candidate per symbol, no evidence record | Candidates grouped by route, exported function and test, each with evidence and confidence | 013 |
+| Spec vs code | Hash drift only | Covered / partial / missing / contradiction / undocumented / stale / unverifiable | 014 |
+| Context | Substring match, no budget | Link-ranked, budgeted, deterministic manifest | 015 |
+| Impact | Traversal on in-memory project | Impact from items and from changed files, incremental rescan | 016 |
+| Spec Kit | None | Import and export without a dependency | 017 |
+| UI | Marketing page with demo data | Local review UI on the real API | 018 |
+| Release | `private: true`, no license, no CI, one labelled benchmark case | MIT npm package, CI matrix, labelled sets, coverage gate | 019 |
+
+### 10.1 Documentation contradictions found
+
+Fixed in the same change as this file:
+
+- Three MVP definitions (Product Specification §27, `mvp-implementation-plan.md`, `launch-readiness-plan.md`). This file is now the only one.
+- The Product Specification lists "a proprietary code graph" as a non-goal while the repo builds one. Decision D-06 keeps the in-house graph behind a port; the non-goal now reads "a general-purpose code intelligence platform".
+- Four lifecycle vocabularies. Section 6.4 is now the only one.
+- Two finding-category vocabularies. Spec 012 defines the one set.
+- Docs say TypeScript; the code is ESM JavaScript.
+- `.spec/` and `specs/` were used for the same thing. `.spec/` holds project knowledge; `specs/` holds Spec Kit feature folders.
+- README says a 1 MB body limit; the user guide says 1,000,000 bytes. The code uses 1,000,000 bytes.
+- `semantic-graph-implementation-plan.md` cites a "session task backlog" that does not exist.
+- Test counts differ (25 vs 44). The suite has 44 tests on 2026-11-27.
+- `provider-specification.md` numbering skips item 5.
+- `launch-readiness-plan.md` §2.9 (must-have) and §3.5 (nice to have) contradict each other; §2.7 asks for 100k-file fixtures that do not exist.
+- Production docs say 429 responses send `Retry-After`. The code sends JSON `retryAfterSeconds: 60` with no header. Spec 011 adds the header.
+- `DistributedRateLimiter` is an in-memory limiter and `VaultSecretProvider` reads environment variables. Both names stay as aliases; docs now say what they are.
+- Spec 006 says "In progress" but is done. Spec 007 task T009 is unchecked but the code and test exist.
+
+## 11. Decision log
+
+All decisions made with the project owner on 2026-11-27.
+
+| ID | Decision | Rejected alternatives |
+| --- | --- | --- |
+| D-01 | v1 = the ten Product Specification MVP criteria | Knowledge core only; research prototype |
+| D-02 | Local-first with an optional single-team server; multi-tenant production is v2. The shared token was replaced by per-person tokens under D-21 | Hosted SaaS in v1 |
+| D-03 | MCP stdio, CLI and HTTP over one service layer | MCP only; HTTP only |
+| D-04 | LLM optional, bring your own provider through the existing provider router; core is deterministic; LLM output is low-confidence candidates; redact before sending | LLM required; no LLM |
+| D-05 | Store in `.spec/` as one JSON file per item, sorted keys, no new dependency | Single JSON file; SQLite; YAML |
+| D-06 | Keep the in-house Babel code graph; add a `CodeEvidenceProvider` port for Graphify and others later | Replace with Graphify now |
+| D-07 | Item `status` (5 values) plus `source` and `confidence`; non-human items enter at `proposed`; approve needs human, evidence, rationale | One merged 13-state field |
+| D-08 | Local web review UI in plain ESM using the existing `styles.css` tokens, WCAG 2.2 AA | No UI in v1; framework SPA |
+| D-09 | JS/TS full via Babel; Python lexical and labelled lower confidence; other languages file-level evidence only | Python AST in v1 |
+| D-10 | Targets in section 8 | Looser or stricter sets |
+| D-11 | npm package run through `npx`; commands `speccraft` and `speccraft mcp`; Windows, macOS, Linux | Docker image; binaries |
+| D-12 | MIT license; remove `private: true` | Apache-2.0; private |
+| D-13 | Full MCP mutation set (9 tools); agents review, humans finalize; self-review refused | Read-only MCP |
+| D-14 | Merge the six production and launch docs into `docs/v2-team-server-plan.md` and remove the originals | Keep them separate |
+| D-15 | Replace HTTP routes in place; no `/api/v1` prefix and no aliases | Versioned prefix; aliases |
+| D-16 | One Spec Kit folder per capability (008–019) plus this umbrella file | One large spec |
+
+Decided by the owner on 2026-11-27, second round:
+
+| ID | Decision | Rejected options |
+| --- | --- | --- |
+| D-17 | MCP server is hand-written JSON-RPC 2.0 over stdio, protocol `2025-06-18`, no SDK. All protocol handling sits in one adapter file so the official SDK can replace it without touching the service layer | Official SDK now; hand-written with no adapter seam |
+| D-18 | MCP tool names use kebab-case (`spec-item-get`) | Underscores; dots |
+| D-19 | Token estimate is `ceil(chars / 4)`; the budget check uses 90% of the limit | Real tokenizer; pluggable estimator |
+| D-20 | Verification state is derived into `.spec/.cache/` (gitignored), not stored in item files | Inside item files; one committed file |
+| D-21 | One token per person or agent, bound to an actor in `.spec/agents.json` (hash only); the HTTP server ignores `X-SpecCraft-Actor` | Trust the header; no approval over HTTP |
+| D-22 | Build order 008 → 009 → 010 → 012 → 013 → 014 → 016 → 015 → 011 → 017 → 018, with 019 in parallel; folder numbers stay by capability | MCP earlier; renumber folders |
+| D-23 | LICENSE holder is "Habibur Rahman Shalin" | Handle; "SpecCraft contributors" |
+| D-24 | Old spec references to the merged production docs point to `docs/v2-team-server-plan.md` | Leave as history; add a note only |
+| D-25 | Node `>=22`; CI matrix Node 22 and 24 on Windows, macOS, Linux. Node 20 reached end of life on 2026-04-30 | Keep `>=20`; `>=24` only |
+| D-26 | Impact analysis gates at recall ≥ 0.80 and precision ≥ 0.70 | 0.90 / 0.80; report only |
+| D-27 | `speccraft export --target speckit` writes to `specs/<next free number>-<slug>/` and never overwrites a folder without its export marker | Separate folder; configurable folder |
+| D-28 | npm name `speccraft` (unpublished by a previous owner on 2026-04-07); fall back to `spec-craft` with bin `speccraft` if npm refuses it. The `@speccraft` scope belongs to someone else | `spec-craft`; own scope |
+
+Decided by the owner on 2026-11-27, during the requirements review of specs 008–019:
+
+| ID | Decision | Rejected options |
+| --- | --- | --- |
+| D-29 | HTTP checks the token before store state: no token gives 401 `AUTH_REQUIRED`; a valid token with no store gives 409 `STORE_NOT_INITIALIZED` | Store check first |
+| D-30 | The store lock is `.spec/.lock` as in section 6.1, through a new `lockPath` option on `FileJobQueue` | `.spec/store.lock`; the default `<file>.lock` name |
+| D-31 | Approve checks run actor, existence, state, evidence, rationale | Existence first |
+| D-32 | `speccraft agents generate` needs an initialized store and fails with `STORE_NOT_INITIALIZED` (exit 6) without one | Generate from defaults without a store |
+| D-33 | The review UI impact panel groups rows by severity; the item type is a label on each row | Group by item type |
+| D-34 | Tasks in 014, 015 and 016 that register MCP tools or add 019 quality sets run only if spec 011 or 019 is already built; otherwise the later spec does that work | Build 011 and 019 first; duplicate the work in both specs |

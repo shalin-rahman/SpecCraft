@@ -23,6 +23,7 @@ Keep these instructions concise and consult the linked documents only when relev
 
 ## Setup and project knowledge
 
+- [v1 product scope](docs/product-scope.md) defines v1, the shared contracts (store layout, item schema, lifecycle, error codes, actors) and the decision log. Feature specs `specs/008-*` to `specs/019-*` implement it in the build order given there. Production work is deferred to the [v2 team server plan](docs/v2-team-server-plan.md).
 - Follow [workspace setup and agent guide](docs/workspace-setup.md) for Node/npm setup, service configuration, verified commands, and current capability boundaries.
 - Consult [project standards](docs/project-standards.md) for domain/security conventions, [platform specification](docs/platform-specification.md) for runtime contracts, and [knowledge-core implementation plan](docs/semantic-graph-implementation-plan.md) for current → target → gap status.
 - Read other documents only when the task touches the area they specify; design and roadmap documents describe targets unless their claims are verified by code and tests.

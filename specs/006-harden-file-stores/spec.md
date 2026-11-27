@@ -2,7 +2,7 @@
 
 **Feature Branch**: `006-harden-file-stores`  
 **Created**: 2026-09-27  
-**Status**: In progress
+**Status**: Done
 
 ## User Scenarios & Testing
 

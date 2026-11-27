@@ -12,6 +12,6 @@
 ## Phase 2: Test cleanup and verification
 
 - [x] T005 [US3] Put the queue fixture under an isolated temporary directory and remove it in `finally` in `test/production-infrastructure.test.js`.
-- [x] T006 Update local queue guarantees and production boundary in `docs/platform-specification.md`, `docs/production-readiness-specification.md`, and `docs/workspace-setup.md`.
+- [x] T006 Update local queue guarantees and production boundary in `docs/platform-specification.md`, `docs/v2-team-server-plan.md` (merged from the production readiness spec on 2026-11-27), and `docs/workspace-setup.md`.
 - [x] T007 Run `npm test` and `git diff --check`; record current results in `docs/workspace-setup.md`.
 - [x] T008 Review implementation against spec, plan, constitution, and tests; resolve remaining gaps.

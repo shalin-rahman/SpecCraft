@@ -2,6 +2,8 @@
 
 ## Status
 
+Superseded as the MVP definition by [product scope](product-scope.md) on 2026-11-27. The membership-closure slice below is kept as the source of the shared test fixture (product scope section 7, the fixture used by every v1 spec).
+
 The repository contains a static product demo and a local analysis API, but it does not yet deliver the end-to-end membership-closure slice described here. Treat the acceptance criteria below as targets. Current implementation evidence and gaps are in the [platform specification](platform-specification.md) and [knowledge-core plan](semantic-graph-implementation-plan.md). No labelled accuracy evaluation has been completed.
 
 ## Goal

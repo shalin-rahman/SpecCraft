@@ -1,0 +1,60 @@
+# Tasks: Impact analysis and incremental sync
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md)
+
+Tests use `node --test` on a temp copy from `copyFixture()` (`test/helpers/spec-fixture.js`). The fixture links come from spec 014 task T001.
+
+## Phase 1: Scanner and path guard
+
+- [ ] T001 Change `scanRepository` in `src/repository-platform.js` to take `{ maxFiles = 10_000, maxFileBytes = 512_000, paths }` and return `truncated`. Export `DEFAULT_SCAN_SETTINGS` and `walkSourceFiles`. Tests: `default cap is 10000`, `maxFiles 3 on 5 files returns 3 files and truncated true`, `paths limits the walk`, `no options matches old output plus truncated false`, `file over maxFileBytes is skipped`.
+- [ ] T002 Reuse `resolveInsideRoot` from `src/path-guard.js`, created by spec 009 task T003. Do not create or move it. Add one test to `test/path-guard.test.js`: `removed file inside root passes without mustExist` (checks the nearest existing parent).
+
+## Phase 2: Scan cache
+
+- [ ] T003 Create `src/scan-cache.js` with `loadScanCache` and `saveScanCache` (temp file and rename). Tests in `test/scan-cache.test.js`: `round-trips a cache`, `missing file returns null`, `corrupt JSON returns null`, `other schemaVersion returns null`, `cache has no file content`.
+- [ ] T004 Add `incrementalScan`. Tests:
+  - `first run parses every file`
+  - `unchanged tree reads no file and parses none` (spy on `fs.readFile` through an injected reader)
+  - `touched file with same content is hashed, not parsed`
+  - `edited file is parsed once`
+  - `deleted file is reported removed`
+  - `renamed file is removed plus added`
+  - `settings change invalidates the cache`
+  - `parserVersion change invalidates the cache`
+  - `full true ignores the cache`
+  - `revision equals scanRepository revision for the same tree`
+- [ ] T005 Add `createCachingRegistry`. Tests: `returns cached parse for unchanged hash`, `calls real registry for changed hash`, `buildCodeGraph output is equal with and without cache`.
+
+## Phase 3: Incremental sync
+
+- [ ] T006 Change `sync` in `src/spec-service.js` to use `incrementalScan`, read `settings.scan` from `project.json`, pass `truncated` to spec 014's compare, and write `scan.json`. `dryRun` writes neither cache. Tests:
+  - `second sync on unchanged fixture parses zero files`
+  - `sync after one edit parses one file`
+  - `sync paths limits the rescan and keeps other entries`
+  - `sync full parses every file`
+  - `sync result equals full-scan result after an edit` (same `verification.json` apart from `generatedAt`)
+  - `maxFiles setting truncates and adds diagnostic`
+
+## Phase 4: Impact and trace
+
+- [ ] T007 Add `startNodesForPaths` and `mergeTraversals` to `src/impact.js`. Tests: `changed file starts at file and its symbols`, `removed file starts at link endpoints naming it`, `merge keeps shortest path`, `merge breaks ties by link id`.
+- [ ] T008 Add `impactFromItem`, `impactFromPaths` and `buildImpactReport`. Tests in `test/impact.test.js`:
+  - `impact REQ-0001 lists RULE-0001 WF-0001 API-0001 REQ-0004`
+  - `REQ-0004 entry has linkStatus proposed`
+  - `impact paths src/membership.js makes REQ-0001 direct via LINK-0004 and reaches REQ-0003 at distance 4`
+  - `indirect entries carry a full link path`
+  - `tests list holds the zero-balance test`
+  - `open changeset targeting REQ-0001 is listed` (add CS item in the temp copy)
+  - `rejected link is not followed`
+  - `path with no symbols or links appears only in changedCode`
+  - `report is byte-identical across two runs`
+- [ ] T009 Add `impact({ id | paths | changed })` to the service. Tests: `no form gives VALIDATION_FAILED`, `two forms give VALIDATION_FAILED`, `unknown id gives NOT_FOUND`, `../x gives PATH_OUTSIDE_ROOT`, `changed without cache gives no-scan-cache`, `changed after edit reports src/membership.js from scan-cache`, `impact writes no file` (compare directory listing and mtimes before and after).
+- [ ] T010 Add `trace(id, { depth })`. Tests: `trace REQ-0001 depth 1 lists distance-1 items`, `depth 0 and 9 give VALIDATION_FAILED`, `trace does not follow code imports`.
+- [ ] T011 Wire CLI `speccraft impact <ID> | --paths a,b | --changed [--json]`. Tests: `impact prints message line`, `impact --json prints report`, `impact with two forms exits with VALIDATION_FAILED code`.
+- [ ] T012 If spec 011 is built, register MCP tools `spec-impact` (`{ id?, paths? }`) and `spec-trace` (`{ id, depth? }`) through its registry. Otherwise spec 011 registers them (mcp-tools.md §4.7 and §4.6). `changed` stays CLI and service only. Tests: `spec-impact returns the report`, `spec-trace returns the trace`, `spec-impact with changed gives VALIDATION_FAILED`.
+
+## Phase 5: Labelled set, docs, converge
+
+- [ ] T013 If spec 019 is built, add `benchmarks/labelled/change-impact.json` with at least 20 cases (both input forms, two fixtures), in the spec 019 format with `reviewStatus: "draft"`. Add recall and precision to the spec 019 bench, and the incremental-sync timing case (50 changed files on the 10k fixture). Otherwise record the set and the timing case as open in this file; spec 019 task T017 drafts them.
+- [ ] T014 Update `docs/user-guide.md`: impact command, `--changed`, `.spec/.cache/scan.json`, `settings.scan`, the new 10,000 default. If spec 019 is built, add the same to `CHANGELOG.md` under `Unreleased`; otherwise record the changelog entry as open in this file.
+- [ ] T015 Run `npm test` and `git diff --check`. Record the results here.

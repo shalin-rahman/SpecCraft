@@ -1,5 +1,7 @@
 # SpecCraft — Master Implementation Prompt
 
+> This file is a prompt for coding agents, not a review report. Its principles (knowledge core before UI, candidates stay candidates, no type inference from ID spelling, graph-based context) are built into [product scope](product-scope.md). Where they differ, product scope wins: HTTP routes are replaced in place (decision D-15) instead of the characterize, migrate, deprecate path suggested below.
+
 You are working on the existing `shalin-rahman/SpecCraft` repository.
 
 Treat the **current repository state, tests, project specifications, `AGENTS.md`, and `docs/semantic-graph-implementation-plan.md` as the source of truth for the current implementation**.

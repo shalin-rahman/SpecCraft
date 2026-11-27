@@ -62,7 +62,7 @@
 
 **Purpose**: Align current behavior and provide a reviewable result.
 
-- [x] T012 Update authentication, body-size, limiter, proposal, and production-boundary notes in `docs/platform-specification.md`, `docs/threat-model.md`, `docs/security-review-runbook.md`, `docs/workspace-setup.md`, `docs/user-guide.md`, `docs/production-readiness-specification.md`, `docs/production-delivery-backlog.md`, `docs/semantic-graph-implementation-plan.md`, and `README.md` after T003-T011.
+- [x] T012 Update authentication, body-size, limiter, proposal, and production-boundary notes in `docs/platform-specification.md`, `docs/threat-model.md`, `docs/security-review-runbook.md`, `docs/workspace-setup.md`, `docs/user-guide.md`, `docs/v2-team-server-plan.md` (merged from the production readiness spec and delivery backlog on 2026-11-27), `docs/semantic-graph-implementation-plan.md`, and `README.md` after T003-T011.
 - [x] T013 Run `npm test`, review `git diff --check`, and confirm every task and success criterion in `specs/001-runtime-security/` after T012.
 
 ## Dependencies & Execution Order

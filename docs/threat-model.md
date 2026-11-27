@@ -8,7 +8,7 @@
 | Project knowledge | Cross-project access | Project-scoped identity and authorization | Authorization tests |
 | Provider credentials | Provider compromise | Managed secret store, rotation, least privilege | Secret rotation drill |
 | Proposals | Replay or stale writes | Revision check and idempotency key | Conflict tests |
-| Service | Large request or scan denial of service | 1 MB streaming request-body cap, repository file limits, bounded per-process limiter/proposal state | Boundary tests; load test remains open |
+| Service | Large request or scan denial of service | 1,000,000-byte streaming request-body cap, repository file limits, bounded per-process limiter/proposal state | Boundary tests; load test remains open |
 | Audit history | Tampering or deletion | Append-only durable store and integrity checks | Audit verification test |
 | Provider response | Invalid or malicious output | Schema validation and bounded response size | Adapter contract tests |
 

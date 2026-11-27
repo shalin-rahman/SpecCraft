@@ -160,4 +160,4 @@ Final validation uses `npm test -- --test-reporter=spec`; runtime smoke tests us
 
 ## Backlog linkage
 
-The session task backlog tracks phases for canonical model, review lifecycle, typed graph, parser integration, traceability, reconstruction, drift, context, synchronization proposals, MCP, and regression/documentation verification. Production backlog items remain in the existing production plan and are not implementation tasks here.
+The remaining phases (canonical store, review lifecycle, spec review, reconstruction, spec-vs-code, context, impact, MCP and the review UI) are now feature specs `specs/008-*` to `specs/019-*`, defined in [product scope](product-scope.md). Production work is in the [v2 team server plan](v2-team-server-plan.md) and is not an implementation task here.

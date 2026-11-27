@@ -1,6 +1,6 @@
 # SpecCraft requirements
 
-This document describes the intended product behavior. It is not a feature-completion report. The local implementation and its known gaps are summarized in the [platform specification](platform-specification.md); production-only work remains open in the [delivery backlog](production-delivery-backlog.md).
+This document describes the intended product behavior. It is not a feature-completion report. The local implementation and its known gaps are summarized in the [platform specification](platform-specification.md); v1 scope is in [product scope](product-scope.md), and production-only work is in the [v2 team server plan](v2-team-server-plan.md).
 
 ## Product summary
 

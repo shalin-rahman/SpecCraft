@@ -15,4 +15,4 @@
 - [x] T006 Update tests to cover direct module imports and legacy alias identity.
 - [x] T007 Update docs to use precise local/in-memory naming and describe the compatibility entry point.
 - [x] T008 Run `npm test` (44 passed), inspect exports and module dependencies, and converge the task list.
-- [ ] T009 Serialize audit appends and protect chain-owned fields; test concurrent writes and caller-supplied sequence/hash metadata.
+- [x] T009 Serialize audit appends and protect chain-owned fields; test concurrent writes and caller-supplied sequence/hash metadata.

@@ -1,8 +1,8 @@
 {
   "name": "speccraft",
   "version": "0.1.0",
-  "private": true,
   "description": "A project knowledge layer for requirements, decisions, evidence, and implementation traceability.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "node --test",

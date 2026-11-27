@@ -34,11 +34,11 @@ Secrets are referenced by environment-variable name or an external secret-manage
 2. Validate configuration before starting the service.
 3. Implement a generic provider interface.
 4. Implement HTTP and Ollama-compatible adapters.
-6. Require HTTPS for remote endpoints and require every endpoint hostname to appear in `allowedHosts`.
-7. Add ordered failover with timeout and bounded retry.
-8. Return provider metadata and failure reasons without exposing secret values.
-9. Expose configured provider metadata through a health route.
-10. Cover configuration validation and provider routing with tests.
+5. Require HTTPS for remote endpoints and require every endpoint hostname to appear in `allowedHosts`.
+6. Add ordered failover with timeout and bounded retry.
+7. Return provider metadata and failure reasons without exposing secret values.
+8. Expose configured provider metadata through a health route.
+9. Cover configuration validation and provider routing with tests.
 
 There is no dry-run or live connectivity check, native Spec Kit or OpenSpec integration, capability negotiation, or response-schema validation yet. All-provider failure currently reaches the HTTP handler as a 400 error.
 

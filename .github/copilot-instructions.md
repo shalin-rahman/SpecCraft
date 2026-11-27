@@ -125,8 +125,8 @@ Write for the person who needs to use or maintain the project. Prefer specific f
 - `docs/workspace-setup.md` (verified setup, commands, and capability findings)
 - `README.md`
 - `docs/platform-specification.md`
-- `docs/production-readiness-specification.md`
-- `docs/production-implementation-plan.md`
+- `docs/product-scope.md` (v1 scope, shared contracts, decisions)
+- `docs/v2-team-server-plan.md` (production work deferred to v2)
 - `docs/provider-specification.md`
 - `package.json`
 
