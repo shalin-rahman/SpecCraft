@@ -1,0 +1,28 @@
+{
+  "counters": {
+    "ACT": 0,
+    "ADR": 0,
+    "API": 1,
+    "CLAR": 0,
+    "CS": 0,
+    "DATA": 0,
+    "ENT": 0,
+    "EVD": 3,
+    "FIND": 0,
+    "LINK": 4,
+    "REQ": 3,
+    "RULE": 1,
+    "TEST": 0,
+    "WF": 1
+  },
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "name": "membership-app",
+  "schemaVersion": 1,
+  "settings": {
+    "defaultBudget": 4000,
+    "scan": {
+      "maxFileBytes": 512000,
+      "maxFiles": 10000
+    }
+  }
+}

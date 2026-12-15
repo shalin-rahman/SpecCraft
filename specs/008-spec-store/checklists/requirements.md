@@ -13,7 +13,7 @@
 - [x] Reused code is named with its file: `persistAtomically`, `FileJobQueue`, `DurableAuditLog`, `KNOWLEDGE_RELATIONSHIP_TYPES`.
 - [x] Each task names its test file, test name and assertion.
 - [x] The shared fixture (task T001) is spelled out file by file.
-- [ ] Implementation done and `npm test` passes.
+- [x] Implementation done and `npm test` passes.
 
 ## Analysis
 

@@ -4,7 +4,7 @@ This guide records the verified local setup, current behavior, and the project r
 
 ## Runtime setup
 
-- Node.js 20 or newer is required by `package.json`. This workspace was checked with Node.js v24.13.1 and npm 11.8.0.
+- Node.js 20 or newer is required by `package.json`. This workspace was last checked on 2026-12-16 with Node.js v26.15.0 and npm 11.21.3 (earlier with v24.13.1). Node 14 or older cannot run `npm test`: `node --test` does not exist there.
 - `package.json` and `package-lock.json` define the JavaScript dependencies; the parser runtime dependency is `@babel/parser`.
 - In a fresh checkout, use `npm ci` when the lockfile is present and synchronized, then run `npm test`. `npm ci` removes an existing `node_modules` before installing, so do not use it when preserving a populated working tree matters. For an already initialized checkout, use the installed dependencies and run tests directly.
 - The project currently defines `npm test`, `npm run test:unit`, and `npm run platform`. There is no configured lint, type-check, or build command.
@@ -59,6 +59,7 @@ The current local reference implementation provides:
 - HS256/RS256 identity verification against an explicit secret or configured HTTPS JWKS URL. The HTTP API does not use this adapter for its own authentication.
 - local identity provider setup that rejects missing issuer/audience and missing or conflicting key sources.
 - local file-backed stores with serialized mutations, exclusive unique temporary files, atomic replacement, and stale queue-lock recovery; this is not distributed coordination infrastructure.
+- a `.spec/` file store (`src/spec-store.js`, with `spec-schema.js`, `stable-json.js` and `spec-errors.js`): one byte-stable JSON file per item, link and change set, schema validation, optimistic versions under `.spec/.lock`, and a hash-chained audit log. Nothing calls it yet; the service layer, CLI and adapters arrive in specs 009–011.
 - a local file-backed queue with claim-token fencing and test-owned temporary directories; this is not distributed queue infrastructure.
 - focused modules under `src/` for file persistence and queues, local identity, environment-backed secrets, in-memory adapters, and security review. `production-infrastructure.js` keeps the former imports available as a compatibility barrel.
 

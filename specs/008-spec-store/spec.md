@@ -2,7 +2,7 @@
 
 **Feature Branch**: `008-spec-store`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 **Scope**: [product scope](../../docs/product-scope.md) §6.1 (store layout), §6.2 (item types and IDs), §6.3 (item envelope), §6.8 (error codes), §6.10 (evidence)
 **Covers**: FR-001, FR-004, FR-009, FR-021, FR-023; acceptance criteria AC-01, AC-02, AC-10, AC-14
 
@@ -63,10 +63,11 @@ A lead checks that nobody edited the audit log by hand.
 - A file with CRLF line endings after a Windows checkout: reads accept it; the next write rewrites it with LF.
 - Counter past 9999: `REQ-10000`. Sorting is numeric, so `REQ-10000` follows `REQ-9999`.
 - `.gitignore` already contains `.spec/.cache/` (with or without trailing slash): no duplicate line.
+- `.spec/items/` already holds item files but `project.json` is missing: `init` sets each counter to the highest existing ID number for that prefix, so `nextId` never reuses an ID (FR-004). Added during implementation on 2026-12-16.
 - Empty `audit.jsonl`: `verifyAudit()` returns `{ ok: true, records: 0 }`.
 
 ## Success Criteria
 
 - **SC-001**: AC-01, AC-02, AC-10 (store part) and AC-14 in the product scope pass in `test/spec-store.test.js`.
 - **SC-002**: Writing 1,000 items and listing them takes under 2 s on the reference laptop (checked in `test/spec-store.test.js` "list 1000 items", skipped when `CI_SLOW=1`).
-- **SC-003**: `npm test` passes with the existing 44 tests unchanged.
+- **SC-003**: `npm test` passes with the existing tests unchanged (51 when this spec was implemented on 2026-12-16; the draft counted 44 before later specs added tests).

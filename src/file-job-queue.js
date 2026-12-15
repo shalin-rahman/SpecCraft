@@ -19,6 +19,7 @@ export async function persistAtomically(filePath, content) {
 export class FileJobQueue {
   constructor(filePath, options = {}) {
     this.filePath = filePath;
+    this.lockPath = options.lockPath ?? `${filePath}.lock`;
     this.maxAttempts = options.maxAttempts ?? 5;
     this.leaseMs = options.leaseMs ?? 60_000;
     this.lockStaleMs = options.lockStaleMs ?? 30_000;
@@ -45,10 +46,11 @@ export class FileJobQueue {
   }
 
   async withLock(operation) {
-    const lockPath = `${this.filePath}.lock`;
+    const lockPath = this.lockPath;
     const lockToken = randomUUID();
     const startedAt = Date.now();
     await mkdir(dirname(this.filePath), { recursive: true });
+    await mkdir(dirname(lockPath), { recursive: true });
 
     while (true) {
       let handle;

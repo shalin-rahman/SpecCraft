@@ -1,0 +1,68 @@
+{
+  "capturedAt": "2026-11-27T10:00:00.000Z",
+  "confidence": 1,
+  "contentHash": "sha256:33a347f59fc3e380e02aef7e6e7c92010097c3f8f4caf62c80413ac748660459",
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [],
+  "excerpt": "export function closeMembership(member) {\n  if (member.balance !== 0) throw new Error(\"Outstanding balance must be zero\");\n  return { ...member, state: \"CLOSED\", closedAt: new Date().toISOString() };\n}",
+  "history": [
+    {
+      "action": "create",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 1
+    },
+    {
+      "action": "approve",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 2
+    }
+  ],
+  "id": "EVD-0003",
+  "kind": "code",
+  "locator": {
+    "endLine": 11,
+    "path": "src/membership.js",
+    "startLine": 8,
+    "symbol": "closeMembership"
+  },
+  "reviews": [
+    {
+      "advisory": false,
+      "at": "2026-11-27T10:00:00.000Z",
+      "comment": "Fixture approval",
+      "reviewer": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "verdict": "approve"
+    }
+  ],
+  "source": "human",
+  "statement": "export function closeMembership(member) {\n  if (member.balance !== 0) throw new Error(\"Outstanding balance must be zero\");\n  return { ...member, state: \"CLOSED\", closedAt: new Date().toISOString() };\n}",
+  "status": "approved",
+  "tags": [
+    "membership"
+  ],
+  "title": "src/membership.js:8-11",
+  "type": "evidence",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 2
+}

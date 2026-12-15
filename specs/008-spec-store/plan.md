@@ -1,7 +1,7 @@
 # Implementation Plan: `.spec/` store
 
 **Branch**: `008-spec-store` | **Date**: 2026-11-27 | **Spec**: [spec.md](spec.md) | **Data model**: [data-model.md](data-model.md)
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 
 ## Summary
 
@@ -116,7 +116,7 @@ Returns an object with these methods. `root` must be an absolute path; otherwise
 - New: `src/spec-errors.js`, `src/stable-json.js`, `src/spec-schema.js`, `src/spec-store.js`
 - New tests: `test/spec-errors.test.js`, `test/stable-json.test.js`, `test/spec-schema.test.js`, `test/spec-store.test.js`
 - New fixture: `test/fixtures/membership-app/` (task T001)
-- No change to existing `src/` files
+- One change to an existing file: the optional `lockPath` option in `src/file-job-queue.js` (decision 2)
 
 ## Test Plan
 

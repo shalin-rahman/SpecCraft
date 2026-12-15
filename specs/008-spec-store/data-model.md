@@ -1,6 +1,6 @@
 # Data model: `.spec/` store
 
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 **Owner module**: `src/spec-schema.js`
 
 This file defines every stored shape and its validation rules. `validateItem`, `validateLink`, `validateChangeset`, `validateProject` and `validateAgents` implement exactly these rules. Each failure is reported as `{ path, rule, message }` in `SpecError("VALIDATION_FAILED", …, { fields: [...] })`. Validators collect every failure; they do not stop at the first.

@@ -1,0 +1,24 @@
+{
+  "confidence": 1,
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [
+    "EVD-0001"
+  ],
+  "from": "REQ-0001",
+  "id": "LINK-0002",
+  "rationale": "Fixture link",
+  "source": "human",
+  "status": "approved",
+  "to": "WF-0001",
+  "type": "constrained-by",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 2
+}

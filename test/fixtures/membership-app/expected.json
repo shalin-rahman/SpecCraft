@@ -1,0 +1,38 @@
+{
+  "review": {
+    "vague": [
+      "REQ-130"
+    ],
+    "missingActor": [
+      "REQ-140"
+    ],
+    "missingAcceptanceCriteria": [
+      "REQ-104",
+      "REQ-121",
+      "REQ-130",
+      "REQ-140"
+    ],
+    "contradiction": [
+      [
+        "REQ-104",
+        "REQ-121"
+      ]
+    ]
+  },
+  "sync": {
+    "REQ-0001": "partial",
+    "REQ-0002": "missing",
+    "REQ-0003": "contradiction",
+    "undocumented": [
+      "code:src/membership.js#reopenMembership"
+    ]
+  },
+  "reverse": {
+    "minCandidates": 3,
+    "routes": [
+      "POST /members/:id/close",
+      "POST /members/:id/reopen",
+      "POST /members/:id/transactions"
+    ]
+  }
+}

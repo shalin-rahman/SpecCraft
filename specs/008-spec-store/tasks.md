@@ -1,13 +1,13 @@
 # Tasks: `.spec/` store
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md)
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 
 Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and can run in parallel. Each task names its test file, test names and the assertion that proves it.
 
 ## Phase 1: Shared fixture
 
-- [ ] T001 [P] Create `test/fixtures/membership-app/` with the files below. It is used by specs 008–019. Item files are written with `stableStringify` output format (sorted keys, 2-space indent, LF, trailing newline). Add `test/fixtures/membership-app/README.md` with one line: "Fixture for SpecCraft tests. Built from the membership-closure example in docs/evaluations_requirment_engineerings.md section 7. Do not run this code outside tests."
+- [x] T001 [P] Create `test/fixtures/membership-app/` with the files below. It is used by specs 008–019. Item files are written with `stableStringify` output format (sorted keys, 2-space indent, LF, trailing newline). Add `test/fixtures/membership-app/README.md` with one line: "Fixture for SpecCraft tests. Built from the membership-closure example in docs/evaluations_requirment_engineerings.md section 7. Do not run this code outside tests."
 
   **`docs/requirements.md`** (input for review and import; not yet in `.spec/`):
 
@@ -139,19 +139,19 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
 
 ## Phase 2: Errors, JSON, schema
 
-- [ ] T002 [P] [US1] Create `src/spec-errors.js` per plan "Module contracts". Tests in `test/spec-errors.test.js`:
+- [x] T002 [P] [US1] Create `src/spec-errors.js` per plan "Module contracts". Tests in `test/spec-errors.test.js`:
   - "every code has http and exit": for each key in `ERROR_CODES`, `new SpecError(key, "m")` has `httpStatus` and `exitCode` equal to the table.
   - "unknown code throws": `new SpecError("NOPE", "m")` throws `TypeError`.
   - "envelope hides internals": `toErrorEnvelope(new Error("secret path C:\\x"))` deep-equals `{ error: { code: "INTERNAL", message: "Internal error", details: {} } }`.
   - "envelope keeps details": `toErrorEnvelope(new SpecError("NOT_FOUND", "No REQ-0009", { id: "REQ-0009" }))` keeps code, message and details.
-- [ ] T003 [P] [US2] Create `src/stable-json.js`. Tests in `test/stable-json.test.js`:
+- [x] T003 [P] [US2] Create `src/stable-json.js`. Tests in `test/stable-json.test.js`:
   - "sorts keys recursively": `stableStringify({ b: 1, a: { d: 2, c: 3 } })` equals `'{\n  "a": {\n    "c": 3,\n    "d": 2\n  },\n  "b": 1\n}\n'`.
   - "keeps array order": `[3, 1, 2]` stays in order.
   - "same bytes for different insertion order": two objects with the same entries in different order give equal strings.
   - "rejects non-finite": `stableStringify({ a: NaN })` throws `TypeError`.
   - "parse strips BOM and CRLF": `parseStoredJson("\uFEFF{\r\n\"a\":1\r\n}", "x.json")` returns `{ a: 1 }`.
   - "parse error is STORE_CORRUPT": `parseStoredJson("{", ".spec/items/requirement/REQ-0001.json")` throws `SpecError` with `code: "STORE_CORRUPT"` and `details.path` equal to the given path.
-- [ ] T004 [US1] Create `src/spec-schema.js` per [data-model.md](data-model.md). Tests in `test/spec-schema.test.js`:
+- [x] T004 [US1] Create `src/spec-schema.js` per [data-model.md](data-model.md). Tests in `test/spec-schema.test.js`:
   - "formatId pads to four digits": `formatId("REQ", 7) === "REQ-0007"`, `formatId("REQ", 12345) === "REQ-12345"`.
   - "parseId rejects bad ids": `parseId("REQ-7")`, `parseId("REQ-00007")`, `parseId("REQ-0000")`, `parseId("XYZ-0001")` all return `null`.
   - "compareIds is numeric": `["REQ-10000", "REQ-9999"].sort(compareIds)` gives `["REQ-9999", "REQ-10000"]`.
@@ -171,10 +171,10 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
 
 ## Phase 3: Store
 
-- [ ] T004a [US1] Add an optional `lockPath` option to the `FileJobQueue` constructor in `src/file-job-queue.js`. The default stays `${filePath}.lock`. Tests in `test/file-job-queue.test.js`:
+- [x] T004a [US1] Add an optional `lockPath` option to the `FileJobQueue` constructor in `src/file-job-queue.js`. The default stays `${filePath}.lock`. Tests in `test/file-job-queue.test.js`:
   - "lockPath option sets the lock file": with `lockPath` set, `withLock` creates that file while `fn` runs and not `${filePath}.lock`.
   - "default lock path is unchanged": without the option, the lock file is `${filePath}.lock`.
-- [ ] T005 [US1] Create `src/spec-store.js` with `createSpecStore`, `paths`, `isInitialized`, `init`, `readProject`, `writeProject`, `nextId`, `withLock`. Tests in `test/spec-store.test.js`:
+- [x] T005 [US1] Create `src/spec-store.js` with `createSpecStore`, `paths`, `isInitialized`, `init`, `readProject`, `writeProject`, `nextId`, `withLock`. Tests in `test/spec-store.test.js`:
   - "init creates layout": after `init({ name: "demo" })`, these exist: `.spec/project.json`, `.spec/items/`, `.spec/links/`, `.spec/changesets/`, `.spec/.cache/`, and `.spec/audit.jsonl` with size 0. Returns `created: true`.
   - "init updates gitignore": `.gitignore` contains lines `.spec/.cache/`, `.spec/.lock` and `.spec/audit.jsonl.lock` exactly once, and earlier content is kept.
   - "init is idempotent": second `init` returns `created: false`; the mtime and bytes of every file under `.spec/` and `.gitignore` are unchanged.
@@ -184,7 +184,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
   - "lock file is .spec/.lock": while a `withLock` callback runs, `.spec/.lock` exists and `.spec/store.lock` does not; after it returns, `.spec/.lock` is gone.
   - "gitignore with trailing-slash-less cache line": a `.gitignore` that already has `.spec/.cache` (no slash) gets no second cache line.
   - "parallel nextId never repeats": 20 parallel `store.withLock(() => store.nextId("REQ"))` calls, from two store instances on the same root, give 20 distinct IDs.
-- [ ] T006 [US2][US3] Add `readItem`, `listItems`, `writeItem`. Tests:
+- [x] T006 [US2][US3] Add `readItem`, `listItems`, `writeItem`. Tests:
   - "stable serialization": write REQ-0001, read the bytes, write the same item with keys in reverse order at the next version; the files differ only in the `version` line.
   - "byte identical for equal input": two stores in two temp dirs writing the same item give identical bytes.
   - "create with expectedVersion 0": returns `version: 1`; a second create with `expectedVersion: 0` rejects with `VERSION_CONFLICT`.
@@ -198,12 +198,12 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
   - "list filters and sorts": with REQ-0002, REQ-0010, RULE-0001 (REQ-0010 deprecated), `listItems({ type: "requirement", status: "approved" })` returns `[REQ-0002]`; `listItems()` order is requirement before rule, REQ-0002 before REQ-0010.
   - "CRLF file is read": a file rewritten with CRLF reads fine.
   - "list 1000 items": write 1,000 requirements and list them in under 2,000 ms (skip when `process.env.CI_SLOW === "1"`).
-- [ ] T007 [US1] Add `readLink`, `listLinks`, `writeLink`, `removeLink`, `readChangeset`, `listChangesets`, `writeChangeset`, `readCache`, `writeCache`, `revision`. Tests:
+- [x] T007 [US1] Add `readLink`, `listLinks`, `writeLink`, `removeLink`, `readChangeset`, `listChangesets`, `writeChangeset`, `readCache`, `writeCache`, `revision`. Tests:
   - "links round trip": write LINK-0001; `listLinks({ from: "REQ-0001" })` returns it; `removeLink("LINK-0001")` deletes the file and returns the link; a second remove rejects with `NOT_FOUND`.
   - "changeset round trip": write CS-0001 with an `update` op; `listChangesets({ status: "open" })` returns it.
   - "cache name guard": `writeCache("../x.json", {})` rejects with `VALIDATION_FAILED`; `readCache("missing.json")` resolves `null`.
   - "store revision" (data model §9.1, store revision): `revision()` matches `^sha256:[0-9a-f]{64}$`; it is the same on two calls; it changes after `writeItem`; it does not change after `writeCache` or `appendAudit`; a copy of the fixture with CRLF item files gives the same value.
-- [ ] T008 [US4] Add `appendAudit`, `readAudit`, `verifyAudit` on top of `DurableAuditLog`. Tests:
+- [x] T008 [US4] Add `appendAudit`, `readAudit`, `verifyAudit` on top of `DurableAuditLog`. Tests:
   - "audit chain": three appends give sequences 1, 2, 3; record 2's `previousHash` equals record 1's `hash`; `verifyAudit()` returns `{ ok: true, records: 3 }`.
   - "caller cannot set chain fields": `appendAudit({ …, sequence: 99, hash: "x" })` stores `sequence: 1` and a real hash.
   - "tamper detected" (AC-10): edit the `summary` of line 2 on disk; `verifyAudit()` returns `{ ok: false, brokenAt: 2, reason: "hash mismatch" }`.
@@ -213,6 +213,6 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
 
 ## Phase 4: Converge
 
-- [ ] T009 Run `npm test`; all old tests (44) and new tests pass. Run `git diff --check`.
-- [ ] T010 Check that no file in `src/` changed other than the four new modules and the `lockPath` option in `src/file-job-queue.js` (`git status --short src`).
-- [ ] T011 Tick the checklist in [checklists/requirements.md](checklists/requirements.md) and set this spec's status to "Implemented, <date>".
+- [x] T009 Run `npm test`; all old tests (51 at implementation time; 44 when drafted) and new tests pass. Run `git diff --check`. Result 2026-12-16: 121 of 121 pass on Node 26.15.0.
+- [x] T010 Check that no file in `src/` changed other than the four new modules and the `lockPath` option in `src/file-job-queue.js` (`git status --short src`).
+- [x] T011 Tick the checklist in [checklists/requirements.md](checklists/requirements.md) and set this spec's status to "Implemented, <date>".

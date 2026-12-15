@@ -1,0 +1,24 @@
+{
+  "confidence": 1,
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [
+    "EVD-0003"
+  ],
+  "from": "REQ-0001",
+  "id": "LINK-0004",
+  "rationale": "Fixture link",
+  "source": "human",
+  "status": "approved",
+  "to": "code:src/membership.js#closeMembership",
+  "type": "implemented-in",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 2
+}

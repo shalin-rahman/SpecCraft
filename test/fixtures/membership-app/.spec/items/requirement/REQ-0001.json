@@ -1,0 +1,86 @@
+{
+  "acceptanceCriteria": [
+    {
+      "given": "an active member with zero balance and an officer approval",
+      "id": "AC-1",
+      "then": "the state becomes CLOSED",
+      "when": "the member closes membership"
+    },
+    {
+      "given": "a member with a non-zero balance",
+      "id": "AC-2",
+      "then": "the closure is refused",
+      "when": "the member closes membership"
+    },
+    {
+      "given": "a member with zero balance and no officer approval",
+      "id": "AC-3",
+      "then": "the closure is refused",
+      "when": "the member closes membership"
+    }
+  ],
+  "actors": [
+    "member",
+    "authorized officer"
+  ],
+  "confidence": 1,
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [
+    "EVD-0001"
+  ],
+  "history": [
+    {
+      "action": "create",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 1
+    },
+    {
+      "action": "approve",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 2
+    }
+  ],
+  "id": "REQ-0001",
+  "kind": "functional",
+  "priority": "high",
+  "reviews": [
+    {
+      "advisory": false,
+      "at": "2026-11-27T10:00:00.000Z",
+      "comment": "Fixture approval",
+      "reviewer": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "verdict": "approve"
+    }
+  ],
+  "source": "human",
+  "statement": "A member may close membership only when the outstanding balance is zero and an authorized officer approves the closure.",
+  "status": "approved",
+  "tags": [
+    "membership"
+  ],
+  "title": "Close membership with zero balance and officer approval",
+  "type": "requirement",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 2
+}
