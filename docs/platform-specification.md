@@ -80,6 +80,12 @@ The local reference service applies:
 
 `HmacIdentityVerifier` verifies HS256 tokens against an explicit shared secret. `LocalIdentityProvider` can also verify RS256 tokens against a configured HTTPS JWKS endpoint. Both remain local reference adapters; the HTTP API does not use them for authentication. The `ManagedIdentityService` and `ManagedIdentityProvider` exports are compatibility aliases. Production security still needs provider discovery and integration, project authorization, encryption, secret rotation, network controls, dependency scanning, and a threat-model review.
 
+### Service layer
+
+`src/spec-service.js` is the one entry point for reading and changing the `.spec/` store ([spec 009](../specs/009-item-lifecycle/spec.md), [contract](../specs/009-item-lifecycle/contracts/service.md)). `createSpecService({ root, clock, actor })` binds one actor per instance. The service enforces the item lifecycle (`draft → proposed → approved → deprecated`, `proposed → rejected → draft`), keeps approve, reject, deprecate and change set apply for human actors, refuses self-review by agents, and reads agent permissions from `.spec/agents.json` on every call. Edits to approved items open a change set instead of changing the item. Every mutation runs under the store lock, appends one hash-chained audit record, and accepts `dryRun` and `idempotencyKey`. Code evidence is read through a root-confined path check, hashed after CRLF → LF, and stored with a redacted excerpt of at most 500 characters.
+
+The CLI, MCP and HTTP adapters (specs 010 and 011) do not call it yet, and the existing `/api/*` routes below do not use it. Methods for review, reverse engineering, sync, impact, context and Spec Kit are stubs that fail with `INTERNAL` and name their owner spec. Change set apply is not a multi-file transaction; `doctor()` reports a partially applied change set.
+
 ## API contracts
 
 | Method | Path | Purpose |

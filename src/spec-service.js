@@ -1,0 +1,1321 @@
+// Service layer over the `.spec/` store (specs/009-item-lifecycle, contract in contracts/service.md).
+// Every interface (CLI, MCP, HTTP, web UI) calls these methods; none of them reads `.spec/` directly.
+// Mutations run under the store lock, write one audit record, and support dryRun and idempotencyKey.
+import { createHash } from "node:crypto";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { can, loadAgents, requirePermission } from "./agent-permissions.js";
+import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
+import { resolveInsideRoot } from "./path-guard.js";
+import { redactSecrets } from "./redaction.js";
+import { SpecError } from "./spec-errors.js";
+import {
+  ACTOR_KINDS, CHANGESET_STATUSES, ITEM_TYPES, PREFIXES, SOURCES, compareIds, formatId, parseId,
+  validateChangeset, validateItem, validateLink
+} from "./spec-schema.js";
+import { createSpecStore } from "./spec-store.js";
+import { stableStringify } from "./stable-json.js";
+
+const IDEMPOTENCY_CACHE = "idempotency.json";
+const IDEMPOTENCY_LIMIT = 1000;
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,200}$/;
+const HISTORY_LIMIT = 50;
+const EXCERPT_LIMIT = 500;
+const SNIPPET_LIMIT = 160;
+const STALE_LOCK_MS = 10 * 60 * 1000;
+const MIN_NODE_MAJOR = 22;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const FILE_EVIDENCE_KINDS = ["code", "test", "doc"];
+const EVIDENCE_KINDS = ["code", "test", "doc", "human-note", "llm"];
+const ITEM_REVIEW_VERDICTS = ["approve", "request-changes", "comment"];
+const CHANGESET_REVIEW_VERDICTS = ["approve", "request-changes", "reject", "comment"];
+const HIDDEN_FROM_SEARCH = ["deprecated", "rejected"];
+
+// Fields the caller may not set on createItem; the service owns them.
+const CREATE_READ_ONLY = ["id", "status", "version", "createdAt", "createdBy", "updatedAt", "updatedBy", "history", "reviews"];
+// Fields the caller may not patch; status changes go through transition.
+const PATCH_READ_ONLY = ["id", "type", "status", "version", "source", "createdAt", "createdBy", "updatedAt", "updatedBy",
+  "history", "reviews"];
+const CLARIFICATION_READ_ONLY = ["answer", "answeredBy", "answeredAt"];
+// Evidence is tied to its content hash; changing what it points at would break sync checks.
+const EVIDENCE_READ_ONLY = ["kind", "locator", "excerpt", "contentHash", "capturedAt"];
+
+// Methods owned by later specs (contract §9). The owner spec replaces each stub.
+const LATER_METHODS = Object.freeze({
+  reviewSpec: "spec 012",
+  listFindings: "spec 012",
+  resolveFinding: "spec 012",
+  reverse: "spec 013",
+  sync: "spec 014",
+  verify: "spec 014",
+  impact: "spec 016",
+  trace: "spec 016",
+  buildContext: "spec 015",
+  exportSpeckit: "spec 017",
+  generateAgentFiles: "spec 017",
+  importSpeckit: "spec 017"
+});
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const sha256Hex = (data) => createHash("sha256").update(data).digest("hex");
+const isItemId = (value) => {
+  const parsed = parseId(value);
+  return Boolean(parsed) && parsed.prefix !== "LINK" && parsed.prefix !== "CS";
+};
+const normalize = (value) => JSON.parse(JSON.stringify(value));
+
+function invalid(path, rule, message, extra = {}) {
+  return new SpecError("VALIDATION_FAILED", `${path || "input"} ${message}`, { ...extra, fields: [{ path, rule, message }] });
+}
+
+function checkActor(actor) {
+  const ok = isObject(actor) && typeof actor.id === "string" && actor.id.length >= 1 && actor.id.length <= 100 &&
+    !CONTROL_CHARS.test(actor.id) && ACTOR_KINDS.includes(actor.kind);
+  if (!ok) throw invalid("actor", "type", "must be { id, kind } with a 1-100 character id and a known kind");
+  return Object.freeze({ id: actor.id, kind: actor.kind });
+}
+
+function readOptions(options, { allowRationale = false } = {}) {
+  if (options === undefined || options === null) return { dryRun: false, idempotencyKey: null, rationale: undefined };
+  if (!isObject(options)) throw invalid("options", "type", "must be an object");
+  const { dryRun = false, idempotencyKey = null, rationale } = options;
+  if (typeof dryRun !== "boolean") throw invalid("options.dryRun", "type", "must be a boolean");
+  if (idempotencyKey !== null && (typeof idempotencyKey !== "string" || !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))) {
+    throw invalid("options.idempotencyKey", "pattern", "must match ^[A-Za-z0-9._:-]{1,200}$");
+  }
+  if (rationale !== undefined && (!allowRationale || typeof rationale !== "string")) {
+    throw invalid("options.rationale", allowRationale ? "type" : "unknown", allowRationale ? "must be a string" : "is only accepted by updateItem");
+  }
+  return { dryRun, idempotencyKey, rationale };
+}
+
+function checkLimit(value, path, max) {
+  if (!Number.isInteger(value) || value < 1 || value > max) throw invalid(path, "max", `must be an integer from 1 to ${max}`);
+}
+
+function checkText(value, path, max) {
+  if (typeof value !== "string" || value.trim().length === 0) throw invalid(path, "required", "is required");
+  if (value.length > max) throw invalid(path, "maxLength", `must have at most ${max} characters`);
+}
+
+function pushHistory(history, entry) {
+  return [...(history ?? []), entry].slice(-HISTORY_LIMIT);
+}
+
+function mergeIds(existing, added) {
+  return [...new Set([...(existing ?? []), ...added])];
+}
+
+function clarificationTitle(question) {
+  const text = question.trim();
+  if (text.length <= 80) return text;
+  const cut = text.slice(0, 80);
+  const space = cut.lastIndexOf(" ");
+  return (space > 40 ? cut.slice(0, space) : cut).trim();
+}
+
+function snippetFor(statement, needle) {
+  const text = String(statement ?? "");
+  const index = text.toLowerCase().indexOf(needle);
+  const start = index < 0 ? 0 : Math.max(0, Math.min(index - Math.floor((SNIPPET_LIMIT - needle.length) / 2), text.length - SNIPPET_LIMIT));
+  return redactSecrets(text.slice(start, start + SNIPPET_LIMIT));
+}
+
+function countBy(values, keyOf) {
+  const counts = {};
+  for (const value of values) {
+    const key = keyOf(value);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function createSpecService({ root, clock = () => new Date(), actor, fetchImpl } = {}) {
+  const store = createSpecStore({ root, clock });
+  const who = checkActor(actor);
+  const isHuman = who.kind === "human";
+  void fetchImpl; // Passed to the provider router by reviewSpec --llm (spec 012).
+
+  // ---------- permissions ----------
+
+  async function requireAgent(permission) {
+    if (who.kind !== "agent") return;
+    requirePermission(who, permission, await loadAgents(root));
+  }
+
+  const requireRead = () => requireAgent("read");
+
+  function humanApprovalRequired(action, extra = {}) {
+    return new SpecError("HUMAN_APPROVAL_REQUIRED", `${action} needs a human actor`, { actor: who.id, action, ...extra });
+  }
+
+  function permissionDenied(permission, extra = {}) {
+    return new SpecError("PERMISSION_DENIED", `${who.id} may not ${permission} here`, { actor: who.id, permission, ...extra });
+  }
+
+  const isCreator = (record) => record.createdBy?.id === who.id && record.createdBy?.kind === who.kind;
+
+  // ---------- record lookups ----------
+
+  async function findItem(id) {
+    try {
+      return await store.readItem(id);
+    } catch (error) {
+      if (error instanceof SpecError && error.code === "NOT_FOUND") return null;
+      throw error;
+    }
+  }
+
+  async function findLink(id) {
+    try {
+      return await store.readLink(id);
+    } catch (error) {
+      if (error instanceof SpecError && error.code === "NOT_FOUND") return null;
+      throw error;
+    }
+  }
+
+  function requireItemId(id) {
+    if (!isItemId(id)) throw invalid("id", "pattern", "must be an item ID");
+  }
+
+  // Loads evidence items named by the caller; a missing ID is NOT_FOUND with details.id.
+  async function loadEvidence(ids, path = "evidence") {
+    if (ids === undefined) return [];
+    if (!Array.isArray(ids)) throw invalid(path, "type", "must be an array of EVD IDs");
+    const items = [];
+    for (const id of ids) {
+      if (parseId(id)?.prefix !== "EVD") throw invalid(path, "pattern", "must contain only EVD IDs");
+      items.push(await store.readItem(id));
+    }
+    return items;
+  }
+
+  // True when at least one ID names an existing evidence item that is not rejected.
+  async function hasUsableEvidence(ids) {
+    for (const id of ids ?? []) {
+      const evidence = parseId(id)?.prefix === "EVD" ? await findItem(id) : null;
+      if (evidence && evidence.status !== "rejected") return true;
+    }
+    return false;
+  }
+
+  async function assertApiUnique(candidate, pending = new Map()) {
+    if (candidate.type !== "api") return;
+    const byId = new Map((await store.listItems({ type: "api" })).map((item) => [item.id, item]));
+    for (const [id, item] of pending) if (item.type === "api") byId.set(id, item);
+    for (const other of byId.values()) {
+      if (other.id === candidate.id || HIDDEN_FROM_SEARCH.includes(other.status)) continue;
+      if (other.method === candidate.method && other.path === candidate.path) {
+        throw invalid("path", "unique", `${candidate.method} ${candidate.path} already exists as ${other.id}`, { existing: other.id });
+      }
+    }
+  }
+
+  async function assertEndpoint(ref, created = new Map()) {
+    if (!isItemId(ref) || created.has(ref)) return;
+    await store.readItem(ref);
+  }
+
+  async function assertLinkUnique({ from, to, type }, pending = []) {
+    const existing = [...(await store.listLinks({ from, to, type })), ...pending.filter((link) =>
+      link.from === from && link.to === to && link.type === type)];
+    const clash = existing.find((link) => link.status !== "rejected");
+    if (clash) throw invalid("to", "unique", `a ${type} link from ${from} to ${to} already exists`, { existing: clash.id });
+  }
+
+  // ---------- record builders ----------
+
+  function historyEntry(ctx, action, version, { changeset = null, note } = {}) {
+    const entry = { action, actor: who, at: ctx.now, version, changeset };
+    if (note) entry.note = note.slice(0, 200);
+    return entry;
+  }
+
+  // Next version of an item: bumps version and stamps; adds a history entry when action is given.
+  function nextItem(ctx, item, changes, action, extra) {
+    const version = item.version + 1;
+    const next = { ...item, ...changes, version, updatedAt: ctx.now, updatedBy: who };
+    if (action) next.history = pushHistory(item.history, historyEntry(ctx, action, version, extra));
+    return next;
+  }
+
+  function nextRecord(ctx, record, changes) {
+    return { ...record, ...changes, version: record.version + 1, updatedAt: ctx.now, updatedBy: who };
+  }
+
+  function sourceAndConfidence(input) {
+    let { source, confidence } = input;
+    if (who.kind === "human") {
+      source ??= "human";
+      if (!["human", "imported"].includes(source)) throw invalid("source", "enum", "must be human or imported for a human actor");
+    } else if (who.kind === "agent") {
+      source ??= "inferred";
+      if (!["inferred", "imported"].includes(source)) throw invalid("source", "enum", "must be inferred or imported for an agent");
+    } else if (source === undefined) {
+      throw invalid("source", "required", "is required for a system actor");
+    } else if (!SOURCES.includes(source)) {
+      throw invalid("source", "enum", `must be one of: ${SOURCES.join(", ")}`);
+    }
+    confidence ??= source === "human" ? 1 : 0.5;
+    if (typeof confidence === "number") {
+      if (who.kind === "agent") confidence = Math.min(confidence, 0.8);
+      if (source === "inferred") confidence = Math.min(confidence, 0.6);
+    }
+    return { source, confidence };
+  }
+
+  function checkNewItemInput(input, base = "") {
+    const at = (key) => (base ? `${base}.${key}` : key);
+    if (!isObject(input)) throw invalid(base || "input", "type", "must be an object");
+    for (const key of CREATE_READ_ONLY) {
+      if (input[key] !== undefined) throw invalid(at(key), "consistency", "read-only field; set by the service");
+    }
+    if (!ITEM_TYPES.includes(input.type)) throw invalid(at("type"), "enum", `must be one of: ${ITEM_TYPES.join(", ")}`);
+    if (input.type === "clarification") throw invalid(at("type"), "enum", "use createClarification");
+    if (input.type === "evidence") throw invalid(at("type"), "enum", "use addEvidence");
+    if (input.type === "finding") throw invalid(at("type"), "enum", "findings are created by review and sync");
+  }
+
+  function newItemRecord(ctx, input, { id, status, source, confidence, history, reviews = [] }) {
+    const { type, title, statement, tags = [], evidence = [], source: ignoredSource, confidence: ignoredConfidence, ...typeFields } = input;
+    const item = {
+      ...typeFields, id, type, title, statement, status, source, confidence, version: 1, tags, evidence, reviews, history,
+      createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who
+    };
+    if (type === "requirement" && item.priority === undefined) item.priority = "medium";
+    return validateItem(item);
+  }
+
+  function checkPatch(item, patch, base = "patch") {
+    if (!isObject(patch) || Object.keys(patch).length === 0) throw invalid(base, "required", "must change at least one field");
+    for (const key of PATCH_READ_ONLY) {
+      if (Object.hasOwn(patch, key)) throw invalid(key, "consistency", "read-only field; use transition");
+    }
+    if (item.type === "evidence") {
+      for (const key of EVIDENCE_READ_ONLY) {
+        if (Object.hasOwn(patch, key)) throw invalid(key, "consistency", "read-only field; add new evidence instead");
+      }
+    }
+    if (item.type === "clarification") {
+      for (const key of CLARIFICATION_READ_ONLY) {
+        if (Object.hasOwn(patch, key)) throw invalid(key, "consistency", "read-only field; use answerClarification");
+      }
+      if (Object.hasOwn(patch, "state")) {
+        if (patch.state !== "withdrawn") throw invalid("state", "consistency", "only withdrawn can be set here; use answerClarification");
+        if (item.state !== "open") {
+          throw new SpecError("INVALID_TRANSITION", `Cannot withdraw ${item.id} from ${item.state}`, { id: item.id, status: item.state, action: "withdraw" });
+        }
+        if (!isHuman && !isCreator(item)) throw permissionDenied("withdraw", { id: item.id });
+      }
+    }
+  }
+
+  async function checkPatchReferences(merged, patch) {
+    if (patch.evidence !== undefined) await loadEvidence(patch.evidence);
+    if (patch.target !== undefined && merged.type === "clarification") await store.readItem(patch.target);
+  }
+
+  function recordPath(kind, value) {
+    switch (kind) {
+      case "item": return `.spec/items/${value.type}/${value.id}.json`;
+      case "link": return `.spec/links/${value.id}.json`;
+      case "changeset": return `.spec/changesets/${value.id}.json`;
+      default: throw new TypeError(`Unknown file kind ${kind}`);
+    }
+  }
+
+  // ---------- mutation runner (contract §2.2) ----------
+
+  async function readIdempotency() {
+    try {
+      const cache = await store.readCache(IDEMPOTENCY_CACHE);
+      return isObject(cache) && Array.isArray(cache.entries) ? cache : { entries: [] };
+    } catch {
+      return { entries: [] };
+    }
+  }
+
+  async function rememberResponse(cache, entry) {
+    const entries = [...cache.entries, entry].slice(-IDEMPOTENCY_LIMIT);
+    try {
+      await store.writeCache(IDEMPOTENCY_CACHE, { entries });
+    } catch {
+      // The cache is disposable: losing it only loses retry protection.
+    }
+  }
+
+  async function writeFileEntry(entry) {
+    if (entry.kind === "link" && entry.action === "delete") return store.removeLink(entry.id);
+    const args = { expectedVersion: entry.expectedVersion };
+    if (entry.kind === "item") return store.writeItem({ ...args, item: entry.value });
+    if (entry.kind === "link") return store.writeLink({ ...args, link: entry.value });
+    return store.writeChangeset({ ...args, changeset: entry.value });
+  }
+
+  function createContext(project) {
+    const working = structuredClone(project);
+    const now = clock();
+    if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError("clock must return a valid Date");
+    let projectChanged = false;
+    const ctx = {
+      now: now.toISOString(),
+      project: working,
+      nextId(prefix) {
+        working.counters[prefix] += 1;
+        projectChanged = true;
+        return formatId(prefix, working.counters[prefix]);
+      },
+      projectChanged: () => projectChanged,
+      captureEvidence: (input) => captureEvidence(ctx, input)
+    };
+    return ctx;
+  }
+
+  // `work(ctx)` returns { result, files, audit, error? }. Only this function writes.
+  // `error` lets a method commit a record and then fail (a conflicted change set apply).
+  async function mutate(method, args, options, precheck, work) {
+    if (precheck) await precheck();
+    await store.readProject();
+    const run = async () => {
+      const payloadHash = options.idempotencyKey && !options.dryRun
+        ? `sha256:${sha256Hex(stableStringify({ method, args }))}`
+        : null;
+      let cache = null;
+      if (payloadHash) {
+        cache = await readIdempotency();
+        const hit = cache.entries.find((entry) => entry.actorId === who.id && entry.key === options.idempotencyKey);
+        if (hit) {
+          if (hit.payloadHash !== payloadHash) {
+            throw new SpecError("IDEMPOTENCY_MISMATCH", "This idempotency key was used with a different request", {
+              idempotencyKey: options.idempotencyKey
+            });
+          }
+          return hit.response;
+        }
+      }
+      const ctx = createContext(await store.readProject());
+      const outcome = await work(ctx);
+      const files = outcome.files ?? [];
+      const writes = [];
+      if (ctx.projectChanged()) writes.push({ path: ".spec/project.json", action: "update" });
+      for (const entry of files) {
+        writes.push({ path: entry.action === "delete" ? `.spec/links/${entry.id}.json` : recordPath(entry.kind, entry.value), action: entry.action });
+      }
+      if (options.dryRun) {
+        if (outcome.error) throw outcome.error;
+        return normalize({ result: outcome.result, writes, auditRecord: null });
+      }
+      if (ctx.projectChanged()) await store.writeProject(ctx.project);
+      for (const entry of files) await writeFileEntry(entry);
+      let auditRecord = null;
+      if (outcome.audit) {
+        auditRecord = await store.appendAudit({
+          details: {}, ...outcome.audit, actor: who, idempotencyKey: options.idempotencyKey
+        });
+      }
+      if (outcome.error) throw outcome.error;
+      const response = normalize({ result: outcome.result, writes, auditRecord });
+      if (payloadHash) {
+        await rememberResponse(cache, { actorId: who.id, key: options.idempotencyKey, payloadHash, response, at: ctx.now });
+      }
+      return response;
+    };
+    return options.dryRun ? run() : store.withLock(run);
+  }
+
+  // ---------- init (contract §2.7) ----------
+
+  async function init({ name } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    if (!["human", "system"].includes(who.kind)) throw permissionDenied("init");
+    const gitignore = join(root, ".gitignore");
+    const existed = async (path) => stat(path).then(() => true, (error) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    });
+    const gitignoreExisted = await existed(gitignore);
+    if (options.dryRun) {
+      if (await store.isInitialized()) return { result: { created: false, project: await store.readProject() }, writes: [], auditRecord: null };
+      const writes = [];
+      for (const folder of ["items", "links", "changesets", ".cache"]) {
+        if (!(await existed(join(store.paths.specDir, folder)))) writes.push({ path: `.spec/${folder}/`, action: "create" });
+      }
+      writes.push({ path: ".spec/project.json", action: "create" });
+      if (!(await existed(store.paths.auditFile))) writes.push({ path: ".spec/audit.jsonl", action: "create" });
+      writes.push({ path: ".gitignore", action: gitignoreExisted ? "update" : "create" });
+      return { result: { created: true, project: null }, writes, auditRecord: null };
+    }
+    const outcome = await store.init(name === undefined ? {} : { name });
+    const writes = outcome.writes.map((path) => ({
+      path, action: path === ".gitignore" && gitignoreExisted ? "update" : "create"
+    }));
+    return normalize({ result: { created: outcome.created, project: outcome.project }, writes, auditRecord: null });
+  }
+
+  // ---------- read methods (contract §3) ----------
+
+  async function getProject() {
+    await requireRead();
+    const project = await store.readProject();
+    const items = await store.listItems();
+    const links = await store.listLinks();
+    const changesets = await store.listChangesets();
+    const agents = await loadAgents(root);
+    return {
+      project,
+      counts: { byType: countBy(items, (item) => item.type), byStatus: countBy(items, (item) => item.status) },
+      links: { total: links.length, byStatus: countBy(links, (link) => link.status) },
+      changesets: {
+        open: changesets.filter((changeset) => changeset.status === "open").length,
+        conflicted: changesets.filter((changeset) => changeset.status === "conflicted").length
+      },
+      agents: {
+        actors: agents.actors.map(({ id, kind, permissions }) => (permissions ? { id, kind, permissions } : { id, kind })),
+        defaultAgentPermissions: agents.defaultAgentPermissions
+      }
+    };
+  }
+
+  async function getItem(id, { type } = {}) {
+    await requireRead();
+    requireItemId(id);
+    if (type !== undefined && type !== parseId(id).type) throw new SpecError("NOT_FOUND", `No ${type} ${id}`, { id, type });
+    const item = await store.readItem(id);
+    const links = await store.listLinks();
+    return {
+      item,
+      links: {
+        outgoing: links.filter((link) => link.from === id),
+        incoming: links.filter((link) => link.to === id)
+      }
+    };
+  }
+
+  async function listItems({ type, status, source, tag, limit = 100, cursor } = {}) {
+    await requireRead();
+    checkLimit(limit, "limit", 500);
+    if (cursor !== undefined && cursor !== null && !parseId(cursor)) throw invalid("cursor", "pattern", "must be an ID from nextCursor");
+    const statuses = status === undefined ? null : Array.isArray(status) ? status : [status];
+    const items = (await store.listItems({ type, source, tag }))
+      .filter((item) => !statuses || statuses.includes(item.status))
+      .sort((a, b) => compareIds(a.id, b.id))
+      .filter((item) => !cursor || compareIds(item.id, cursor) > 0);
+    const page = items.slice(0, limit);
+    return { items: page, nextCursor: items.length > limit ? page.at(-1).id : null };
+  }
+
+  async function search({ q, type, status, limit = 20 } = {}) {
+    await requireRead();
+    if (typeof q !== "string" || q.trim().length < 1 || q.trim().length > 200) throw invalid("q", "required", "must be 1-200 characters");
+    checkLimit(limit, "limit", 100);
+    const needle = q.trim().toLowerCase();
+    const statuses = status === undefined ? null : Array.isArray(status) ? status : [status];
+    const results = [];
+    for (const item of await store.listItems({ type })) {
+      if (statuses ? !statuses.includes(item.status) : HIDDEN_FROM_SEARCH.includes(item.status)) continue;
+      let score = 0;
+      if (item.title.toLowerCase().includes(needle)) score += 2;
+      if (item.statement.toLowerCase().includes(needle)) score += 1;
+      for (const tagValue of item.tags ?? []) if (tagValue.toLowerCase().includes(needle)) score += 1;
+      if (score === 0) continue;
+      results.push({ id: item.id, type: item.type, status: item.status, title: item.title, score, snippet: snippetFor(item.statement, needle) });
+    }
+    results.sort((a, b) => b.score - a.score || compareIds(a.id, b.id));
+    return { results: results.slice(0, limit) };
+  }
+
+  async function getLink(id) {
+    await requireRead();
+    if (parseId(id)?.prefix !== "LINK") throw invalid("id", "pattern", "must be a LINK ID");
+    return { link: await store.readLink(id) };
+  }
+
+  async function listLinks(filters = {}) {
+    await requireRead();
+    return { links: await store.listLinks(filters) };
+  }
+
+  async function getChangeset(id) {
+    await requireRead();
+    if (parseId(id)?.prefix !== "CS") throw invalid("id", "pattern", "must be a CS ID");
+    return { changeset: await store.readChangeset(id) };
+  }
+
+  async function listChangesets({ status } = {}) {
+    await requireRead();
+    if (status !== undefined && !CHANGESET_STATUSES.includes(status)) throw invalid("status", "enum", `must be one of: ${CHANGESET_STATUSES.join(", ")}`);
+    return { changesets: await store.listChangesets({ status }) };
+  }
+
+  async function readAudit({ since, target, limit = 100 } = {}) {
+    await requireRead();
+    const records = await store.readAudit({ since, target, limit });
+    const verification = await store.verifyAudit();
+    return { records, verified: verification.ok };
+  }
+
+  // ---------- item mutations (contract §4) ----------
+
+  async function createItem(input, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("createItem", [input], options, () => requireAgent("propose"), async (ctx) => {
+      checkNewItemInput(input);
+      const { source, confidence } = sourceAndConfidence(input);
+      const id = ctx.nextId(PREFIXES[input.type]);
+      const item = newItemRecord(ctx, input, {
+        id, status: initialStatus({ source, actor: who }), source, confidence, history: [historyEntry(ctx, "create", 1)]
+      });
+      await loadEvidence(item.evidence);
+      await assertApiUnique(item);
+      return {
+        result: { item },
+        files: [{ kind: "item", value: item, expectedVersion: 0, action: "create" }],
+        audit: { operation: "item.create", target: id, beforeVersion: null, afterVersion: 1, summary: `create ${id}` }
+      };
+    });
+  }
+
+  async function updateItem(id, patch, rawOptions) {
+    const options = readOptions(rawOptions, { allowRationale: true });
+    return mutate("updateItem", [id, patch, { rationale: options.rationale }], options, async () => {
+      if (parseId(id)?.prefix === "FIND") throw invalid("id", "pattern", "use resolveFinding");
+      requireItemId(id);
+      await requireAgent("propose");
+    }, async (ctx) => {
+      const item = await store.readItem(id);
+      checkPatch(item, patch);
+      if (item.status === "draft" || item.status === "proposed") {
+        if (!isHuman && !isCreator(item)) throw permissionDenied("propose", { id, reason: "only the creator may edit in place" });
+        const next = validateItem(nextItem(ctx, item, patch, "update"));
+        await checkPatchReferences(next, patch);
+        await assertApiUnique(next);
+        return {
+          result: { item: next, changeset: null },
+          files: [{ kind: "item", value: next, expectedVersion: item.version, action: "update" }],
+          audit: { operation: "item.update", target: id, beforeVersion: item.version, afterVersion: next.version, summary: `update ${id}` }
+        };
+      }
+      if (item.status === "approved") {
+        const changeset = await buildChangeset(ctx, {
+          title: `Update ${id}`,
+          rationale: options.rationale ?? "Edit of approved item",
+          operations: [{ op: "update", target: id, baseVersion: item.version, patch }]
+        });
+        return {
+          result: { item, changeset },
+          files: [{ kind: "changeset", value: changeset, expectedVersion: 0, action: "create" }],
+          audit: { operation: "changeset.create", target: changeset.id, beforeVersion: null, afterVersion: 1, summary: `open ${changeset.id} for ${id}` }
+        };
+      }
+      throw new SpecError("INVALID_TRANSITION", `Cannot update ${id} from ${item.status}`, { id, status: item.status, action: "update" });
+    });
+  }
+
+  async function transition(id, { action, rationale, evidence = [] } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("transition", [id, { action, rationale, evidence }], options, async () => {
+      // Steps 1-2 of the check order: no item read yet.
+      if (!Object.hasOwn(ACTIONS, action)) throw invalid("action", "enum", `must be one of: ${Object.keys(ACTIONS).join(", ")}`);
+      if (parseId(id)?.prefix === "FIND") throw invalid("id", "pattern", "use resolveFinding");
+      if (["approve", "reject", "deprecate"].includes(action) && !isHuman) throw humanApprovalRequired(action, { id });
+      if (action === "propose") await requireAgent("propose");
+      requireItemId(id);
+    }, async (ctx) => {
+      const item = await store.readItem(id);
+      if ((action === "propose" || action === "rework") && who.kind === "agent" && !isCreator(item)) {
+        throw permissionDenied(action, { id, reason: "only the creator may do this" });
+      }
+      if (!canTransition(item.status, action)) {
+        throw new SpecError("INVALID_TRANSITION", `Cannot ${action} ${id} from ${item.status}`, { id, status: item.status, action });
+      }
+      await loadEvidence(evidence);
+      const merged = mergeIds(item.evidence, evidence);
+      if (action === "approve" && item.type !== "evidence" && !(await hasUsableEvidence(merged))) {
+        throw new SpecError("EVIDENCE_REQUIRED", `Approving ${id} needs at least one evidence item that is not rejected`, { id });
+      }
+      const moved = applyTransition(item, { action, actor: who, rationale, at: ctx.now });
+      const next = validateItem({ ...moved, evidence: merged, version: item.version + 1, history: moved.history.slice(-HISTORY_LIMIT) });
+      return {
+        result: { item: next },
+        files: [{ kind: "item", value: next, expectedVersion: item.version, action: "update" }],
+        audit: {
+          operation: "item.transition", target: id, beforeVersion: item.version, afterVersion: next.version,
+          summary: `${action} ${id}`, details: { action, from: item.status, to: next.status, rationale: rationale ?? null }
+        }
+      };
+    });
+  }
+
+  async function addReview(id, { verdict, comment } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("addReview", [id, { verdict, comment }], options, async () => {
+      requireItemId(id);
+      if (!ITEM_REVIEW_VERDICTS.includes(verdict)) throw invalid("verdict", "enum", `must be one of: ${ITEM_REVIEW_VERDICTS.join(", ")}`);
+      checkText(comment, "comment", 2000);
+      await requireAgent("review");
+    }, async (ctx) => {
+      const item = await store.readItem(id);
+      const proposedIt = (item.history ?? []).some((entry) => entry.action === "propose" && entry.actor?.id === who.id);
+      if (!isHuman && (item.createdBy.id === who.id || proposedIt)) {
+        throw new SpecError("SELF_REVIEW_FORBIDDEN", `${who.id} may not review its own work`, { id, actor: who.id });
+      }
+      if (!isHuman && !["draft", "proposed"].includes(item.status)) {
+        throw new SpecError("INVALID_TRANSITION", `Cannot review ${id} at ${item.status}`, { id, status: item.status, action: "review" });
+      }
+      const review = { reviewer: who, verdict, comment, at: ctx.now, advisory: !isHuman };
+      const next = validateItem(nextItem(ctx, item, { reviews: [...(item.reviews ?? []), review] }, "review"));
+      return {
+        result: { item: next, review },
+        files: [{ kind: "item", value: next, expectedVersion: item.version, action: "update" }],
+        audit: {
+          operation: "item.review", target: id, beforeVersion: item.version, afterVersion: next.version,
+          summary: `review ${id}`, details: { verdict }
+        }
+      };
+    });
+  }
+
+  // ---------- links (contract §5) ----------
+
+  function linkSource() {
+    if (who.kind === "human") return { source: "human", confidence: 1 };
+    if (who.kind === "agent") return { source: "inferred", confidence: 0.5 };
+    return { source: "reverse-engineered", confidence: 0.5 };
+  }
+
+  async function createLink(input, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("createLink", [input], options, () => requireAgent("propose"), async (ctx) => {
+      if (!isObject(input)) throw invalid("input", "type", "must be an object");
+      const { from, to, type, evidence = [], rationale = "" } = input;
+      const { source, confidence } = linkSource();
+      const id = ctx.nextId("LINK");
+      const draft = {
+        id, from, to, type, status: "proposed", source, confidence, evidence, rationale,
+        version: 1, createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who
+      };
+      validateLink(draft);
+      await assertEndpoint(from);
+      await assertEndpoint(to);
+      await loadEvidence(evidence);
+      await assertLinkUnique(draft);
+      const approved = isHuman && !isBlank(rationale) && (await hasUsableEvidence(evidence));
+      const link = validateLink({ ...draft, status: approved ? "approved" : "proposed" });
+      return {
+        result: { link },
+        files: [{ kind: "link", value: link, expectedVersion: 0, action: "create" }],
+        audit: { operation: "link.create", target: id, beforeVersion: null, afterVersion: 1, summary: `link ${from} ${type} ${to}`.slice(0, 300) }
+      };
+    });
+  }
+
+  async function transitionLink(id, { action, rationale, evidence = [] } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("transitionLink", [id, { action, rationale, evidence }], options, async () => {
+      if (!Object.hasOwn(LINK_ACTIONS, action)) throw invalid("action", "enum", `must be one of: ${Object.keys(LINK_ACTIONS).join(", ")}`);
+      if (parseId(id)?.prefix !== "LINK") throw invalid("id", "pattern", "must be a LINK ID");
+      if (!isHuman) throw humanApprovalRequired(action, { id });
+    }, async (ctx) => {
+      const link = await store.readLink(id);
+      if (!LINK_ACTIONS[action].from.includes(link.status)) {
+        throw new SpecError("INVALID_TRANSITION", `Cannot ${action} ${id} from ${link.status}`, { id, status: link.status, action });
+      }
+      await loadEvidence(evidence);
+      const merged = mergeIds(link.evidence, evidence);
+      if (action === "approve" && !(await hasUsableEvidence(merged))) {
+        throw new SpecError("EVIDENCE_REQUIRED", `Approving ${id} needs at least one evidence item that is not rejected`, { id });
+      }
+      if (isBlank(rationale)) throw new SpecError("RATIONALE_REQUIRED", `${action} needs a rationale`, { id, action });
+      const next = validateLink(nextRecord(ctx, link, { status: LINK_ACTIONS[action].to, evidence: merged, rationale }));
+      return {
+        result: { link: next },
+        files: [{ kind: "link", value: next, expectedVersion: link.version, action: "update" }],
+        audit: {
+          operation: "link.transition", target: id, beforeVersion: link.version, afterVersion: next.version,
+          summary: `${action} ${id}`, details: { action }
+        }
+      };
+    });
+  }
+
+  async function removeLink(id, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("removeLink", [id], options, async () => {
+      if (parseId(id)?.prefix !== "LINK") throw invalid("id", "pattern", "must be a LINK ID");
+      await requireAgent("propose");
+    }, async () => {
+      const link = await store.readLink(id);
+      if (!isHuman && !(isCreator(link) && link.status === "proposed")) {
+        throw permissionDenied("propose", { id, reason: "agents may remove only their own proposed links" });
+      }
+      return {
+        result: { link },
+        files: [{ kind: "link", id, action: "delete" }],
+        audit: { operation: "link.remove", target: id, beforeVersion: link.version, afterVersion: null, summary: `remove ${id}` }
+      };
+    });
+  }
+
+  // ---------- change sets (contract §6) ----------
+
+  function versionConflict(target, baseVersion, currentVersion) {
+    return new SpecError("VERSION_CONFLICT", `${target} is at version ${currentVersion}, not ${baseVersion}`, { target, baseVersion, currentVersion });
+  }
+
+  async function buildChangeset(ctx, input) {
+    if (!isObject(input)) throw invalid("input", "type", "must be an object");
+    const { title, rationale, operations } = input;
+    if (isBlank(rationale)) throw new SpecError("RATIONALE_REQUIRED", "A change set needs a rationale", {});
+    const id = ctx.nextId("CS");
+    const changeset = validateChangeset({
+      id, title, rationale, status: "open", operations, reviews: [], appliedAt: null, appliedBy: null, conflicts: [],
+      version: 1, createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who
+    });
+    const targets = new Set();
+    for (const [index, op] of operations.entries()) {
+      const base = `operations[${index}]`;
+      if (op.target !== undefined) {
+        if (targets.has(op.target)) throw invalid(`${base}.target`, "unique", "a target may appear in one operation only");
+        targets.add(op.target);
+      }
+      if (op.op === "create") {
+        checkNewItemInput(op.item, `${base}.item`);
+        newItemRecord(ctx, op.item, {
+          id: formatId(PREFIXES[op.item.type], 1), status: "approved", source: "human", confidence: 1, history: []
+        });
+        await loadEvidence(op.item.evidence, `${base}.item.evidence`);
+      } else if (op.op === "update" || op.op === "deprecate") {
+        const item = await store.readItem(op.target);
+        if (item.version !== op.baseVersion) throw versionConflict(op.target, op.baseVersion, item.version);
+        const allowed = op.op === "update" ? ["approved", "draft", "proposed"] : ["approved"];
+        if (!allowed.includes(item.status)) {
+          throw new SpecError("INVALID_TRANSITION", `Cannot ${op.op} ${op.target} from ${item.status}`, { id: op.target, status: item.status, action: op.op });
+        }
+        if (op.op === "update") {
+          checkPatch(item, op.patch, `${base}.patch`);
+          const merged = validateItem({ ...item, ...op.patch });
+          await checkPatchReferences(merged, op.patch);
+        }
+      } else if (op.op === "link") {
+        await loadEvidence(op.link.evidence, `${base}.link.evidence`);
+      } else if (op.op === "unlink") {
+        const link = await store.readLink(op.target);
+        if (link.version !== op.baseVersion) throw versionConflict(op.target, op.baseVersion, link.version);
+      }
+    }
+    return changeset;
+  }
+
+  async function createChangeset(input, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("createChangeset", [input], options, () => requireAgent("propose"), async (ctx) => {
+      const changeset = await buildChangeset(ctx, input);
+      return {
+        result: { changeset },
+        files: [{ kind: "changeset", value: changeset, expectedVersion: 0, action: "create" }],
+        audit: { operation: "changeset.create", target: changeset.id, beforeVersion: null, afterVersion: 1, summary: `open ${changeset.id}` }
+      };
+    });
+  }
+
+  async function reviewChangeset(id, { verdict, comment } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("reviewChangeset", [id, { verdict, comment }], options, async () => {
+      if (parseId(id)?.prefix !== "CS") throw invalid("id", "pattern", "must be a CS ID");
+      if (!CHANGESET_REVIEW_VERDICTS.includes(verdict)) throw invalid("verdict", "enum", `must be one of: ${CHANGESET_REVIEW_VERDICTS.join(", ")}`);
+      if (comment !== undefined && (typeof comment !== "string" || comment.length > 2000)) throw invalid("comment", "maxLength", "must be a string of at most 2000 characters");
+      if (verdict !== "reject") checkText(comment, "comment", 2000);
+      await requireAgent("review");
+      if (verdict === "reject" && !isHuman) throw humanApprovalRequired("reject", { id });
+    }, async (ctx) => {
+      const changeset = await store.readChangeset(id);
+      if (changeset.status !== "open") {
+        throw new SpecError("INVALID_TRANSITION", `Cannot review ${id} at ${changeset.status}`, { id, status: changeset.status, action: "review" });
+      }
+      if (!isHuman && changeset.createdBy.id === who.id) {
+        throw new SpecError("SELF_REVIEW_FORBIDDEN", `${who.id} may not review its own change set`, { id, actor: who.id });
+      }
+      if (verdict === "reject" && isBlank(comment)) throw new SpecError("RATIONALE_REQUIRED", "Rejecting a change set needs a comment", { id });
+      const review = { reviewer: who, verdict, comment, at: ctx.now, advisory: !isHuman };
+      const changes = { reviews: [...(changeset.reviews ?? []), review] };
+      if (verdict === "reject") changes.status = "rejected";
+      const next = validateChangeset(nextRecord(ctx, changeset, changes));
+      return {
+        result: { changeset: next, review },
+        files: [{ kind: "changeset", value: next, expectedVersion: changeset.version, action: "update" }],
+        audit: {
+          operation: "changeset.review", target: id, beforeVersion: changeset.version, afterVersion: next.version,
+          summary: `${verdict} ${id}`, details: { verdict }
+        }
+      };
+    });
+  }
+
+  async function currentVersionOf(op) {
+    const record = op.op === "unlink" ? await findLink(op.target) : await findItem(op.target);
+    return record?.version ?? null;
+  }
+
+  async function requireOperationEvidence(ids, index) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new SpecError("EVIDENCE_REQUIRED", `Operation ${index} needs evidence`, { operation: index });
+    }
+    await loadEvidence(ids, `operations[${index}].evidence`);
+    if (!(await hasUsableEvidence(ids))) {
+      throw new SpecError("EVIDENCE_REQUIRED", `Operation ${index} needs evidence that is not rejected`, { operation: index });
+    }
+  }
+
+  async function applyChangeset(id, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("applyChangeset", [id], options, async () => {
+      if (parseId(id)?.prefix !== "CS") throw invalid("id", "pattern", "must be a CS ID");
+      if (!isHuman) throw humanApprovalRequired("apply", { id });
+    }, async (ctx) => {
+      const changeset = await store.readChangeset(id);
+      if (changeset.status !== "open") {
+        throw new SpecError("INVALID_TRANSITION", `Cannot apply ${id} at ${changeset.status}`, { id, status: changeset.status, action: "apply" });
+      }
+      const conflicts = [];
+      for (const op of changeset.operations) {
+        if (op.target === undefined) continue;
+        const currentVersion = await currentVersionOf(op);
+        if (currentVersion !== op.baseVersion) conflicts.push({ target: op.target, baseVersion: op.baseVersion, currentVersion });
+      }
+      if (conflicts.length > 0) {
+        const conflicted = validateChangeset(nextRecord(ctx, changeset, { status: "conflicted", conflicts }));
+        return {
+          result: { changeset: conflicted },
+          files: [{ kind: "changeset", value: conflicted, expectedVersion: changeset.version, action: "update" }],
+          audit: {
+            operation: "changeset.apply", target: id, beforeVersion: changeset.version, afterVersion: conflicted.version,
+            summary: `apply ${id} conflicted`, details: { outcome: "conflicted", conflicts }
+          },
+          error: new SpecError("VERSION_CONFLICT", `${id} is out of date`, { id, conflicts })
+        };
+      }
+      for (const [index, op] of changeset.operations.entries()) {
+        if (op.op === "create") await requireOperationEvidence(op.item.evidence, index);
+        if (op.op === "link") await requireOperationEvidence(op.link.evidence, index);
+        if (op.op === "update") validateItem({ ...(await store.readItem(op.target)), ...op.patch });
+      }
+      const source = changeset.createdBy.kind === "human" ? "human" : "inferred";
+      const confidence = source === "human" ? 1 : 0.5;
+      const applyEntry = { changeset: id };
+      const created = [];
+      const updated = [];
+      const removed = [];
+      const files = [];
+      const createdItems = new Map();
+      const createdLinks = [];
+      for (const op of changeset.operations) {
+        if (op.op === "create") {
+          const itemId = ctx.nextId(PREFIXES[op.item.type]);
+          const item = newItemRecord(ctx, op.item, {
+            id: itemId, status: "approved", source, confidence,
+            history: [historyEntry(ctx, "changeset-apply", 1, applyEntry)],
+            reviews: [{ reviewer: who, verdict: "approve", comment: changeset.rationale, at: ctx.now, advisory: false }]
+          });
+          await assertApiUnique(item, createdItems);
+          createdItems.set(itemId, item);
+          created.push(itemId);
+          files.push({ kind: "item", value: item, expectedVersion: 0, action: "create" });
+        } else if (op.op === "update" || op.op === "deprecate") {
+          const item = await store.readItem(op.target);
+          const changes = op.op === "update" ? op.patch : { status: "deprecated" };
+          const next = validateItem(nextItem(ctx, item, changes, "changeset-apply", {
+            ...applyEntry, note: op.op === "deprecate" ? `deprecate: ${op.reason}` : undefined
+          }));
+          if (op.op === "update") await assertApiUnique(next, createdItems);
+          updated.push(op.target);
+          files.push({ kind: "item", value: next, expectedVersion: item.version, action: "update" });
+        } else if (op.op === "link") {
+          const { from, to, type, evidence = [], rationale } = op.link;
+          await assertEndpoint(from, createdItems);
+          await assertEndpoint(to, createdItems);
+          await assertLinkUnique({ from, to, type }, createdLinks);
+          const linkId = ctx.nextId("LINK");
+          const link = validateLink({
+            id: linkId, from, to, type, status: "approved", source, confidence, evidence,
+            rationale: isBlank(rationale) ? changeset.rationale : rationale,
+            version: 1, createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who
+          });
+          createdLinks.push(link);
+          created.push(linkId);
+          files.push({ kind: "link", value: link, expectedVersion: 0, action: "create" });
+        } else if (op.op === "unlink") {
+          removed.push(op.target);
+          files.push({ kind: "link", id: op.target, action: "delete" });
+        }
+      }
+      const applied = validateChangeset(nextRecord(ctx, changeset, { status: "applied", appliedAt: ctx.now, appliedBy: who }));
+      files.push({ kind: "changeset", value: applied, expectedVersion: changeset.version, action: "update" });
+      return {
+        result: { changeset: applied, created, updated, removed },
+        files,
+        audit: {
+          operation: "changeset.apply", target: id, beforeVersion: changeset.version, afterVersion: applied.version,
+          summary: `apply ${id}`, details: { outcome: "applied", created, updated, removed }
+        }
+      };
+    });
+  }
+
+  // ---------- clarifications (contract §7) ----------
+
+  async function createClarification({ target, question, tags = [] } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("createClarification", [{ target, question, tags }], options, async () => {
+      if (!isItemId(target)) throw invalid("target", "pattern", "must be an item ID");
+      checkText(question, "question", 2000);
+      await requireAgent("propose");
+    }, async (ctx) => {
+      await store.readItem(target);
+      const { source, confidence } = sourceAndConfidence({});
+      const id = ctx.nextId("CLAR");
+      const item = validateItem({
+        id, type: "clarification", title: clarificationTitle(question), statement: question, question, target,
+        answer: null, state: "open", answeredBy: null, answeredAt: null,
+        status: initialStatus({ source, actor: who }), source, confidence, version: 1, tags, evidence: [], reviews: [],
+        history: [historyEntry(ctx, "create", 1)],
+        createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who
+      });
+      return {
+        result: { item },
+        files: [{ kind: "item", value: item, expectedVersion: 0, action: "create" }],
+        audit: { operation: "item.create", target: id, beforeVersion: null, afterVersion: 1, summary: `ask ${id} on ${target}` }
+      };
+    });
+  }
+
+  async function answerClarification(id, { answer } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("answerClarification", [id, { answer }], options, async () => {
+      if (!isHuman) throw permissionDenied("answer", { id });
+      if (parseId(id)?.prefix !== "CLAR") throw invalid("id", "pattern", "must be a CLAR ID");
+      checkText(answer, "answer", 2000);
+    }, async (ctx) => {
+      const item = await store.readItem(id);
+      if (item.state !== "open") {
+        throw new SpecError("INVALID_TRANSITION", `Cannot answer ${id} at ${item.state}`, { id, status: item.state, action: "answer" });
+      }
+      const next = validateItem(nextItem(ctx, item, { answer, state: "answered", answeredBy: who, answeredAt: ctx.now }, "update"));
+      return {
+        result: { item: next },
+        files: [{ kind: "item", value: next, expectedVersion: item.version, action: "update" }],
+        audit: { operation: "clarification.answer", target: id, beforeVersion: item.version, afterVersion: next.version, summary: `answer ${id}` }
+      };
+    });
+  }
+
+  // ---------- evidence (contract §8) ----------
+
+  async function locateLines(ctx, { path, startLine, endLine }) {
+    const { absolute, relative } = await resolveInsideRoot(root, path, { mustExist: true });
+    const info = await stat(absolute);
+    if (!info.isFile()) throw invalid("locator.path", "type", "must name a file");
+    const limit = ctx.project.settings?.scan?.maxFileBytes ?? 512000;
+    if (info.size > limit) throw new SpecError("PAYLOAD_TOO_LARGE", `${relative} is larger than ${limit} bytes`, { path: relative, size: info.size, limit });
+    const text = (await readFile(absolute, "utf8")).replace(/\r\n/g, "\n");
+    const lines = text.split("\n");
+    if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+    if (!Number.isInteger(startLine) || startLine < 1) throw invalid("startLine", "min", "must be an integer >= 1");
+    if (!Number.isInteger(endLine) || endLine < startLine) throw invalid("endLine", "min", "must be an integer >= startLine");
+    if (endLine > lines.length) throw invalid("endLine", "max", `must be at most ${lines.length}`);
+    const located = lines.slice(startLine - 1, endLine).join("\n");
+    return { relative, located, contentHash: `sha256:${sha256Hex(located)}` };
+  }
+
+  function evidenceSource(kind) {
+    if (kind === "llm") return { source: "inferred", confidence: 0.6, status: "proposed" };
+    if (who.kind === "human") return { source: "human", confidence: 1, status: "approved" };
+    if (who.kind === "agent") return { source: "inferred", confidence: 0.5, status: "proposed" };
+    return { source: "reverse-engineered", confidence: 0.5, status: "proposed" };
+  }
+
+  function evidenceRecord(ctx, { id, kind, locator, excerpt, contentHash }) {
+    const { source, confidence, status } = evidenceSource(kind);
+    const title = (locator.path
+      ? `${kind}: ${locator.path}:${locator.startLine ?? ""}-${locator.endLine ?? ""}`
+      : `${kind}: ${excerpt.slice(0, 60)}`).slice(0, 200);
+    const item = {
+      id, type: "evidence", title, statement: excerpt.trim() ? excerpt : title, status, source, confidence, version: 1,
+      tags: [], evidence: [], reviews: [], history: [historyEntry(ctx, "create", 1)],
+      kind, locator, excerpt, capturedAt: ctx.now,
+      createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who
+    };
+    if (contentHash) item.contentHash = contentHash;
+    return validateItem(item);
+  }
+
+  // Steps 1-7 of contract §8 for code, test and doc evidence. No lock, no audit; engines reuse it.
+  async function captureEvidence(ctx, { kind, path, startLine, endLine, symbol }) {
+    if (!FILE_EVIDENCE_KINDS.includes(kind)) throw invalid("kind", "enum", `must be one of: ${FILE_EVIDENCE_KINDS.join(", ")}`);
+    for (const [key, value] of Object.entries({ path, startLine, endLine })) {
+      if (value === undefined || value === null) throw invalid(`locator.${key}`, "required", "is required");
+    }
+    const { relative, located, contentHash } = await locateLines(ctx, { path, startLine, endLine });
+    const existing = (await store.listItems({ type: "evidence" })).find((item) =>
+      item.kind === kind && item.status !== "rejected" && item.contentHash === contentHash &&
+      item.locator?.path === relative && item.locator?.startLine === startLine && item.locator?.endLine === endLine);
+    if (existing) return { item: existing, deduplicated: true };
+    const locator = { path: relative, startLine, endLine };
+    if (symbol !== undefined) locator.symbol = symbol;
+    const excerpt = redactSecrets(located).slice(0, EXCERPT_LIMIT);
+    return { item: evidenceRecord(ctx, { id: ctx.nextId("EVD"), kind, locator, excerpt, contentHash }), deduplicated: false };
+  }
+
+  async function noteEvidence(ctx, { kind, locator = {}, excerpt }) {
+    checkText(excerpt, "excerpt", 2000);
+    if (!isObject(locator)) throw invalid("locator", "type", "must be an object");
+    if (locator.url !== undefined && (typeof locator.url !== "string" || !/^https?:\/\//i.test(locator.url))) {
+      throw invalid("locator.url", "pattern", "must start with http:// or https://");
+    }
+    const stored = { ...locator };
+    let contentHash;
+    if (locator.path !== undefined) {
+      const located = await locateLines(ctx, locator);
+      stored.path = located.relative;
+      contentHash = located.contentHash;
+    }
+    const redacted = redactSecrets(excerpt).slice(0, EXCERPT_LIMIT);
+    return evidenceRecord(ctx, { id: ctx.nextId("EVD"), kind, locator: stored, excerpt: redacted, contentHash });
+  }
+
+  async function addEvidence(input, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("addEvidence", [input], options, async () => {
+      if (!isObject(input)) throw invalid("input", "type", "must be an object");
+      if (!EVIDENCE_KINDS.includes(input.kind)) throw invalid("kind", "enum", `must be one of: ${EVIDENCE_KINDS.join(", ")}`);
+      await requireAgent("propose");
+      if (input.kind === "human-note" && !isHuman) throw permissionDenied("human-note");
+      if (input.model !== undefined && (input.kind !== "llm" || typeof input.model !== "string" || input.model.length < 1 || input.model.length > 100)) {
+        throw invalid("model", "type", "is a 1-100 character string, for llm evidence only");
+      }
+      if (input.attachTo !== undefined) requireItemId(input.attachTo);
+    }, async (ctx) => {
+      const { kind, locator = {}, excerpt, attachTo } = input;
+      let item;
+      let deduplicated = false;
+      if (FILE_EVIDENCE_KINDS.includes(kind)) {
+        if (!isObject(locator)) throw invalid("locator", "type", "must be an object");
+        ({ item, deduplicated } = await captureEvidence(ctx, { kind, ...locator }));
+      } else {
+        item = await noteEvidence(ctx, { kind, locator, excerpt });
+      }
+      const files = deduplicated ? [] : [{ kind: "item", value: item, expectedVersion: 0, action: "create" }];
+      if (attachTo !== undefined) {
+        const target = await store.readItem(attachTo);
+        if (!["draft", "proposed"].includes(target.status)) {
+          throw new SpecError("INVALID_TRANSITION", `Cannot attach evidence to ${attachTo} at ${target.status}`, {
+            id: attachTo, status: target.status, action: "attach-evidence"
+          });
+        }
+        if (!isHuman && !isCreator(target)) throw permissionDenied("propose", { id: attachTo, reason: "agents may attach only to their own items" });
+        if (!(target.evidence ?? []).includes(item.id)) {
+          const next = validateItem(nextItem(ctx, target, { evidence: [...(target.evidence ?? []), item.id] }, "update"));
+          files.push({ kind: "item", value: next, expectedVersion: target.version, action: "update" });
+        }
+      }
+      if (files.length === 0) return { result: { item, deduplicated }, files };
+      const details = { kind };
+      if (input.model !== undefined) details.model = input.model;
+      if (attachTo !== undefined) details.attachTo = attachTo;
+      return {
+        result: { item, deduplicated },
+        files,
+        audit: {
+          operation: "evidence.add", target: item.id, beforeVersion: deduplicated ? item.version : null,
+          afterVersion: item.version, summary: `add ${item.id}`, details
+        }
+      };
+    });
+  }
+
+  // ---------- doctor (contract §3) ----------
+
+  async function scanStoreFiles() {
+    const errors = [];
+    const records = { items: [], links: [], changesets: [] };
+    const maxInUse = {};
+    const note = (path, error) => errors.push({
+      path, code: error instanceof SpecError ? error.code : "INTERNAL",
+      details: error instanceof SpecError ? error.details : { reason: "unreadable" }
+    });
+    const seen = (id) => {
+      const parsed = parseId(id);
+      if (parsed) maxInUse[parsed.prefix] = Math.max(maxInUse[parsed.prefix] ?? 0, parsed.n);
+      return parsed;
+    };
+    const names = async (directory) => {
+      try {
+        return (await readdir(directory, { withFileTypes: true }));
+      } catch (error) {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      }
+    };
+    for (const folder of await names(store.paths.itemsDir)) {
+      if (!folder.isDirectory()) continue;
+      for (const entry of await names(join(store.paths.itemsDir, folder.name))) {
+        if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+        const path = `.spec/items/${folder.name}/${entry.name}`;
+        const id = entry.name.slice(0, -".json".length);
+        const parsed = seen(id);
+        if (!parsed || parsed.type !== folder.name) {
+          errors.push({ path, code: "STORE_CORRUPT", details: { path, reason: "file name does not match its folder" } });
+          continue;
+        }
+        try {
+          records.items.push(await store.readItem(id));
+        } catch (error) {
+          note(path, error);
+        }
+      }
+    }
+    for (const [kind, directory, prefix, read] of [
+      ["links", store.paths.linksDir, "LINK", store.readLink],
+      ["changesets", store.paths.changesetsDir, "CS", store.readChangeset]
+    ]) {
+      for (const entry of await names(directory)) {
+        if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+        const path = `.spec/${kind}/${entry.name}`;
+        const id = entry.name.slice(0, -".json".length);
+        if (seen(id)?.prefix !== prefix) {
+          errors.push({ path, code: "STORE_CORRUPT", details: { path, reason: "invalid file name" } });
+          continue;
+        }
+        try {
+          records[kind].push(await read(id));
+        } catch (error) {
+          note(path, error);
+        }
+      }
+    }
+    let project = null;
+    try {
+      project = await store.readProject();
+    } catch (error) {
+      note(".spec/project.json", error);
+    }
+    try {
+      await loadAgents(root);
+    } catch (error) {
+      note(".spec/agents.json", error);
+    }
+    return { errors, records, maxInUse, project };
+  }
+
+  function findMissingReferences({ items, links, changesets }) {
+    const itemIds = new Set(items.map((item) => item.id));
+    const linkIds = new Set(links.map((link) => link.id));
+    const missing = [];
+    const check = (from, ref, known) => {
+      if (!known.has(ref)) missing.push({ from, ref });
+    };
+    for (const item of items) {
+      for (const ref of item.evidence ?? []) check(item.id, ref, itemIds);
+      if (item.type === "clarification") check(item.id, item.target, itemIds);
+    }
+    for (const link of links) {
+      for (const ref of link.evidence ?? []) check(link.id, ref, itemIds);
+      for (const end of [link.from, link.to]) if (isItemId(end)) check(link.id, end, itemIds);
+    }
+    for (const changeset of changesets.filter((record) => record.status === "open")) {
+      for (const op of changeset.operations) {
+        if (op.op === "unlink") check(changeset.id, op.target, linkIds);
+        else if (op.target !== undefined) check(changeset.id, op.target, itemIds);
+      }
+    }
+    return missing;
+  }
+
+  async function doctor() {
+    await requireRead();
+    const checks = [];
+    const add = (name, ok, message, details = {}) => checks.push({ name, ok, message, details });
+    const major = Number(process.versions.node.split(".")[0]);
+    add("node-version", major >= MIN_NODE_MAJOR, major >= MIN_NODE_MAJOR ? "ok" : `Node.js ${MIN_NODE_MAJOR} or later is required`, { found: process.versions.node });
+    const storeChecks = ["files-valid", "audit-chain", "references", "counters", "lock", "changesets"];
+    if (!(await store.isInitialized())) {
+      add("store-initialized", false, "No SpecCraft store here; run init first");
+      for (const name of storeChecks) add(name, false, "skipped: store not initialized");
+      return { ok: false, checks };
+    }
+    add("store-initialized", true, "ok");
+
+    const scan = await scanStoreFiles();
+    add("files-valid", scan.errors.length === 0, scan.errors.length === 0 ? "ok" : `${scan.errors.length} store file(s) failed to load`, { errors: scan.errors });
+
+    const audit = await store.verifyAudit();
+    add("audit-chain", audit.ok, audit.ok ? "ok" : `Audit chain broken at record ${audit.brokenAt}: ${audit.reason}`,
+      audit.ok ? {} : { brokenAt: audit.brokenAt, reason: audit.reason });
+
+    const missing = findMissingReferences(scan.records);
+    add("references", missing.length === 0, missing.length === 0 ? "ok" : `${missing.length} reference(s) point at missing records`, { missing });
+
+    if (!scan.project) {
+      add("counters", false, "project.json could not be read", {});
+    } else {
+      const low = Object.entries(scan.maxInUse)
+        .filter(([prefix, max]) => (scan.project.counters[prefix] ?? 0) < max)
+        .map(([prefix, max]) => ({ prefix, counter: scan.project.counters[prefix] ?? 0, maxInUse: max }));
+      add("counters", low.length === 0, low.length === 0 ? "ok" : "A counter is lower than an ID in use; new IDs would collide", { counters: low });
+    }
+
+    let lockAge = null;
+    try {
+      lockAge = Date.now() - (await stat(store.paths.lockFile)).mtimeMs;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    const staleLock = lockAge !== null && lockAge > STALE_LOCK_MS;
+    add("lock", !staleLock, staleLock ? "The store lock is older than 10 minutes; a process may have crashed" : "ok", staleLock ? { ageMs: lockAge } : {});
+
+    const partial = scan.records.changesets
+      .filter((changeset) => changeset.status === "open")
+      .filter((changeset) => scan.records.items.some((item) => (item.history ?? []).some((entry) => entry.changeset === changeset.id)))
+      .map((changeset) => changeset.id);
+    add("changesets", partial.length === 0, partial.length === 0 ? "ok" : "Open change set(s) were partially applied", { ids: partial });
+
+    return { ok: checks.every((check) => check.ok), checks };
+  }
+
+  // ---------- later specs (contract §9) ----------
+
+  const stubs = Object.fromEntries(Object.entries(LATER_METHODS).map(([name, owner]) => [name, async () => {
+    throw new SpecError("INTERNAL", `${name} is not available yet`, { owner });
+  }]));
+
+  const service = {
+    init,
+    getProject,
+    getItem,
+    listItems,
+    search,
+    getLink,
+    listLinks,
+    getChangeset,
+    listChangesets,
+    readAudit,
+    doctor,
+    createItem,
+    updateItem,
+    transition,
+    addReview,
+    createLink,
+    transitionLink,
+    removeLink,
+    createChangeset,
+    reviewChangeset,
+    applyChangeset,
+    createClarification,
+    answerClarification,
+    addEvidence,
+    ...stubs
+  };
+  Object.defineProperty(service, "actor", { value: who, enumerable: true });
+  Object.defineProperty(service, "store", { value: store, enumerable: true });
+  return Object.freeze(service);
+}

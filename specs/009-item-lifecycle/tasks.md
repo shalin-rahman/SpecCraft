@@ -1,17 +1,17 @@
 # Tasks: Item lifecycle and service layer
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [contracts/service.md](contracts/service.md)
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 **Prerequisite**: spec 008 tasks T001–T008 done (store, schema, errors, fixture).
 
 Test setup for every service test is in plan.md "Test Plan": temp copy of the fixture, fixed clock, actors `HUMAN`, `AGENT_A`, `AGENT_B`, and a `snapshotSpec(dir)` helper that returns a map of `relative path -> sha256` for every file under `.spec/` except `.cache/`. Put `snapshotSpec`, `copyFixture` and the actors in `test/helpers/spec-fixture.js` (no tests in that file).
 
 ## Phase 1: Shared helpers
 
-- [ ] T001 Create `test/helpers/spec-fixture.js` with `copyFixture()` (returns `{ dir, cleanup }`), `snapshotSpec(dir)`, `FIXED_CLOCK`, `HUMAN`, `AGENT_A`, `AGENT_B`, and `writeAgents(dir, config)`.
+- [x] T001 Create `test/helpers/spec-fixture.js` with `copyFixture()` (returns `{ dir, cleanup }`), `snapshotSpec(dir)`, `FIXED_CLOCK`, `HUMAN`, `AGENT_A`, `AGENT_B`, and `writeAgents(dir, config)`.
   - Check: used by T003–T012; no `test(...)` calls in the file.
 
-- [ ] T002 [P] Create `src/redaction.js` (plan "Module contracts"). Change `src/security-review.js` to `import { SECRET_LITERAL_PATTERN } from "./redaction.js"` and use it where the local literal was. No other change in that file.
+- [x] T002 [P] Create `src/redaction.js` (plan "Module contracts"). Change `src/security-review.js` to `import { SECRET_LITERAL_PATTERN } from "./redaction.js"` and use it where the local literal was. No other change in that file.
   Tests in `test/redaction.test.js`:
   - "redacts AWS key": `redactSecrets("id AKIAABCDEFGHIJKLMNOP end", { env: {} })` equals `"id [REDACTED] end"`.
   - "redacts every match": a string with two GitHub tokens (`ghp_` + 24 letters) has two `[REDACTED]` and no `ghp_`.
@@ -23,7 +23,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "pattern unchanged": `SECRET_LITERAL_PATTERN.flags` is `"i"`.
   - Check: existing tests that cover `security-review.js` pass unchanged.
 
-- [ ] T003 [P] Create `src/path-guard.js` (plan "Module contracts").
+- [x] T003 [P] Create `src/path-guard.js` (plan "Module contracts").
   Tests in `test/path-guard.test.js` (temp dir with `a/b.txt`):
   - "resolves inside root": `resolveInsideRoot(dir, "a/b.txt")` returns `relative: "a/b.txt"` and an absolute path under `dir`.
   - "rejects parent escape": `"../x"` rejects with `PATH_OUTSIDE_ROOT`, `details.path: "../x"`.
@@ -33,7 +33,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "rejects NUL": `"a\0b"` rejects with `VALIDATION_FAILED`.
   - "root itself is allowed": `"."` returns `relative: ""`.
 
-- [ ] T004 [P] Create `src/agent-permissions.js` (plan "Module contracts").
+- [x] T004 [P] Create `src/agent-permissions.js` (plan "Module contracts").
   Tests in `test/agent-permissions.test.js`:
   - "missing file gives defaults": `loadAgents(tmp)` with no file returns `{ actors: [], defaultAgentPermissions: ["read", "propose"] }`.
   - "humans and system pass": `can(HUMAN, "review", cfg)` and `can({ id: "speccraft", kind: "system" }, "review", cfg)` are `true`.
@@ -46,7 +46,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
 
 ## Phase 2: Lifecycle (pure)
 
-- [ ] T005 Create `src/lifecycle.js` (plan "Module contracts").
+- [x] T005 Create `src/lifecycle.js` (plan "Module contracts").
   Tests in `test/lifecycle.test.js`, group "lifecycle rules":
   - "allowed moves": for each of the 5 actions, `canTransition(from, action)` is `true` for its `from` and `false` for the other 4 statuses (table-driven, 25 cases).
   - "initial status": human + `human` → `draft`; human + `imported` → `proposed`; agent + `inferred` → `proposed`; system + `reverse-engineered` → `proposed`.
@@ -60,14 +60,14 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
 
 ## Phase 3: Service core
 
-- [ ] T006 Create `src/spec-service.js` with `createSpecService`, the `mutate` runner, `getProject`, `getItem`, `listItems`, `search`, `getLink`, `listLinks`, `readAudit`, and `createItem`. Follow contract §1–§4.
+- [x] T006 Create `src/spec-service.js` with `createSpecService`, the `mutate` runner, `getProject`, `getItem`, `listItems`, `search`, `getLink`, `listLinks`, `readAudit`, and `createItem`. Follow contract §1–§4.
   Tests in `test/spec-service.test.js`:
   - "bad actor": `createSpecService({ root, actor: { id: "", kind: "human" } })` throws `VALIDATION_FAILED`, `details.path: "actor"`.
   - "getProject counts": fixture gives `counts.byType.requirement === 3` and `counts.byStatus.approved === 9`.
   - "getItem with links": `getItem("REQ-0001")` returns 4 outgoing links and 0 incoming.
   - "getLink reads one link": `getLink("LINK-0001")` returns the fixture link; `getLink("LINK-0099")` rejects with `NOT_FOUND`; `getLink("REQ-0001")` rejects with `VALIDATION_FAILED`, `details.path: "id"`.
   - "getItem bad id": `getItem("../x")` rejects with `VALIDATION_FAILED`, `details.path: "id"`.
-  - "listItems empty page": `listItems({ type: "glossary" })` returns `{ items: [], nextCursor: null }`.
+  - "listItems empty page": `listItems({ type: "decision" })` (the fixture has no decisions; `glossary` is not an item type) returns `{ items: [], nextCursor: null }`.
   - "getItem type mismatch": `getItem("REQ-0001", { type: "rule" })` rejects with `NOT_FOUND`.
   - "search ranks title first": `search({ q: "closure" })` returns REQ-0002 (title hit) before items with only a statement hit; scores match the contract.
   - "search hides rejected": after rejecting a new item, `search` without `status` does not return it; with `status: "rejected"` it does.
@@ -83,7 +83,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "agent without read": `writeAgents` with `agent-a: []`; `AGENT_A` `getProject()` rejects with `PERMISSION_DENIED`.
   - "one audit record per mutation": three `createItem` calls add exactly three audit records and `readAudit().verified` is `true` (AC-10, service part).
 
-- [ ] T007 Add idempotency to `mutate` (contract §2.6).
+- [x] T007 Add idempotency to `mutate` (contract §2.6).
   Tests in `test/spec-service.test.js`, group "idempotency":
   - "same key same payload": two `createItem(input, { idempotencyKey: "k1" })` calls return the same `result.item.id`; one item file and one audit record are added; the second result deep-equals the first.
   - "same key different payload": a third call with key `k1` and another title rejects with `IDEMPOTENCY_MISMATCH`, `details.idempotencyKey: "k1"`.
@@ -93,7 +93,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "cache cap": after 1,001 stored keys (write the cache file directly with 1,000 entries, then make one call), the file holds 1,000 entries and the oldest is gone.
   - "deleted cache is safe": delete `.spec/.cache/idempotency.json`; the next call with a new key works.
 
-- [ ] T008 Add `transition` and `addReview` (contract §4).
+- [x] T008 Add `transition` and `addReview` (contract §4).
   Tests in `test/lifecycle.test.js`, group "service transitions":
   - "AC-12 non-human approve writes nothing": `AGENT_A` creates REQ-0004 (`proposed`); take `snapshotSpec`; `AGENT_A` `transition("REQ-0004", { action: "approve", rationale: "ok", evidence: ["EVD-0001"] })` rejects with `HUMAN_APPROVAL_REQUIRED`; snapshot unchanged and audit count unchanged.
   - "human approves with evidence": `HUMAN` approves REQ-0004 with rationale and `evidence: ["EVD-0001"]`; `status: "approved"`, `version: 2`, `evidence` contains `EVD-0001`, `auditRecord.operation: "item.transition"`, `details.action: "approve"`.
@@ -107,12 +107,12 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "agent proposes own draft only": an item created by `HUMAN` as `draft`; `AGENT_A` `propose` rejects with `PERMISSION_DENIED`.
   - "reject and rework": `HUMAN` rejects a proposed item with a rationale (`status: "rejected"`, review verdict `reject`); `AGENT_A` (creator) `rework` returns it to `draft`.
   - "deprecate approved": `HUMAN` deprecates REQ-0002 with a rationale; `status: "deprecated"`; a second deprecate rejects with `INVALID_TRANSITION`.
-  - "AC-13 self review": `AGENT_A` creates REQ-0004; `AGENT_A` `addReview("REQ-0004", { verdict: "approve", comment: "looks fine" })` rejects with `SELF_REVIEW_FORBIDDEN`, `details: { id: "REQ-0004", actor: "agent-a" }`; nothing written.
+  - "AC-13 self review": `writeAgents` gives `agent-a` `review` (otherwise `PERMISSION_DENIED` comes first); `AGENT_A` creates REQ-0004; `AGENT_A` `addReview("REQ-0004", { verdict: "approve", comment: "looks fine" })` rejects with `SELF_REVIEW_FORBIDDEN`, `details: { id: "REQ-0004", actor: "agent-a" }`; nothing written.
   - "advisory review": `agent-b` has `review`; its review is stored with `advisory: true`, status still `proposed`, `version` + 1, audit `item.review`.
   - "review needs permission": `AGENT_B` without `review` rejects with `PERMISSION_DENIED`.
   - "history cap": 55 human reviews on a draft item leave 50 history entries, the newest last.
 
-- [ ] T009 Add `updateItem` and the change set methods `createChangeset`, `getChangeset`, `listChangesets`, `reviewChangeset`, `applyChangeset` (contract §4, §6).
+- [x] T009 Add `updateItem` and the change set methods `createChangeset`, `getChangeset`, `listChangesets`, `reviewChangeset`, `applyChangeset` (contract §4, §6).
   Tests in `test/changesets.test.js`:
   - "draft updates in place": `HUMAN` `updateItem` on a draft REQ-0004 with `{ title: "New" }` returns `changeset: null`, `version: 2`, audit `item.update`.
   - "agent edits only its own": `AGENT_A` `updateItem` on a draft created by `HUMAN` rejects with `PERMISSION_DENIED`.
@@ -133,7 +133,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "agent cannot reject change set": `AGENT_B` with `review` and verdict `reject` rejects with `HUMAN_APPROVAL_REQUIRED`.
   - "human reject needs comment": `HUMAN` reject with `comment: ""` rejects with `RATIONALE_REQUIRED`; with a comment the change set becomes `rejected`.
 
-- [ ] T010 Add `createLink`, `transitionLink`, `removeLink` (contract §5).
+- [x] T010 Add `createLink`, `transitionLink`, `removeLink` (contract §5).
   Tests in `test/spec-service.test.js`, group "links":
   - "human link with evidence is approved": `createLink({ from: "REQ-0002", to: "RULE-0001", type: "governed-by", evidence: ["EVD-0001"], rationale: "Same rule" })` gives `LINK-0005`, `status: "approved"`.
   - "human link without evidence is proposed".
@@ -144,7 +144,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "agent removes own proposed link only": `AGENT_A` removing LINK-0001 rejects with `PERMISSION_DENIED`; removing its own proposed link deletes the file; `writes` is `[{ path: ".spec/links/LINK-0005.json", action: "delete" }]`.
   - "approve link": `HUMAN` `transitionLink` approve on a proposed link with rationale and evidence gives `approved`; audit `link.transition`.
 
-- [ ] T011 Add `createClarification`, `answerClarification`, and the withdraw rule in `updateItem` (contract §7).
+- [x] T011 Add `createClarification`, `answerClarification`, and the withdraw rule in `updateItem` (contract §7).
   Tests in `test/spec-service.test.js`, group "clarifications":
   - "agent asks": `AGENT_A` `createClarification({ target: "REQ-0001", question: "Which officers count as authorized?" })` gives `CLAR-0001`, `state: "open"`, `status: "proposed"`, `title` equal to the question.
   - "long question title": a 120-character question gives a title of at most 80 characters ending at a word boundary.
@@ -154,9 +154,9 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "answer twice": second answer rejects with `INVALID_TRANSITION`.
   - "withdraw": creator `AGENT_A` `updateItem("CLAR-0001", { state: "withdrawn" })` works on an open clarification; `{ state: "answered" }` through `updateItem` rejects with `VALIDATION_FAILED`, rule `consistency`.
 
-- [ ] T012 Add `addEvidence` (contract §8).
-  Tests in `test/spec-service.test.js`, group "evidence":
-  - "code evidence": `HUMAN` `addEvidence({ kind: "code", path: "src/transactions.js", startLine: 1, endLine: 1 })` gives `EVD-0004`, `status: "approved"`, `contentHash` = `"sha256:" + sha256('const ALLOWED_STATES = ["ACTIVE", "CLOSURE_REQUESTED", "CLOSED"];')`, `excerpt` equal to that line; audit `evidence.add`.
+- [x] T012 Add `addEvidence` (contract §8).
+  Tests in `test/spec-service.test.js`, group "evidence". Inputs use the contract §8 shape: `{ kind, locator: { path, startLine, endLine, url }, excerpt, model, attachTo }`.
+  - "code evidence": `HUMAN` `addEvidence({ kind: "code", locator: { path: "src/transactions.js", startLine: 1, endLine: 1 } })` gives `EVD-0004`, `status: "approved"`, `contentHash` = `"sha256:" + sha256('const ALLOWED_STATES = ["ACTIVE", "CLOSURE_REQUESTED", "CLOSED"];')`, `excerpt` equal to that line; audit `evidence.add`.
   - "CRLF same hash": rewrite the file with CRLF line endings; adding the same range returns EVD-0004 with `deduplicated: true` and `writes: []`.
   - "dedup existing": `src/membership.js` lines 8–11 returns `EVD-0003`, `deduplicated: true`, `auditRecord: null`.
   - "agent evidence proposed": `AGENT_A` adding `src/routes.js` line 6 gives `status: "proposed"`.
@@ -165,11 +165,11 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
   - "outside root": `path: "../outside.js"` rejects with `PATH_OUTSIDE_ROOT`.
   - "missing file": rejects with `NOT_FOUND`.
   - "bad range": `endLine` past the end rejects with `VALIDATION_FAILED`, rule `max`, path `endLine`; `startLine: 0` gives rule `min`.
-  - "too large": set `settings.scan.maxFileBytes` to 10 in `project.json`; rejects with `PAYLOAD_TOO_LARGE`.
-  - "llm evidence": `HUMAN` `addEvidence({ kind: "llm", note: "Model says X", model: "m" })` is `proposed`, `source: "inferred"`, `confidence` ≤ 0.6.
-  - "url must be http": `url: "file:///etc/passwd"` rejects with `VALIDATION_FAILED`.
+  - "too large": set `settings.scan.maxFileBytes` to 1024 (the schema minimum) in `project.json` and add a 1,500-byte file; rejects with `PAYLOAD_TOO_LARGE`.
+  - "llm evidence": `HUMAN` `addEvidence({ kind: "llm", excerpt: "Model says X", model: "m" })` is `proposed`, `source: "inferred"`, `confidence` ≤ 0.6.
+  - "url must be http": a `human-note` with `locator.url: "file:///etc/passwd"` rejects with `VALIDATION_FAILED`.
 
-- [ ] T013 Add `doctor` (contract §3).
+- [x] T013 Add `doctor` (contract §3).
   Tests in `test/spec-service.test.js`, group "doctor":
   - "clean fixture": `doctor()` returns `ok: true` and 8 checks, all `ok`.
   - "not initialized": an empty temp dir gives `store-initialized` `ok: false` and the other store checks "skipped".
@@ -182,7 +182,7 @@ Test setup for every service test is in plan.md "Test Plan": temp copy of the fi
 
 ## Phase 4: Converge
 
-- [ ] T014 Add a stub for each method in contract §9 that throws `SpecError("INTERNAL", "<method> is not available yet", { owner: "spec 0xx" })`. Owner specs replace the stubs.
+- [x] T014 Add a stub for each method in contract §9 that throws `SpecError("INTERNAL", "<method> is not available yet", { owner: "spec 0xx" })`. Owner specs replace the stubs.
   - Test "later methods are stubs": `service.sync()` rejects with `INTERNAL` and `details.owner: "spec 014"`.
-- [ ] T015 Run `npm test`. All new and existing tests pass. Run `git diff --check`.
-- [ ] T016 Update [docs/platform-specification.md](../../docs/platform-specification.md) with a short "Service layer" section pointing to the contract, and mark spec 009 items in [checklists/requirements.md](checklists/requirements.md).
+- [x] T015 Run `npm test`. All new and existing tests pass. Run `git diff --check`. Result 2026-12-16: 255 of 255 pass on Node 26.15.0 (121 before this spec); `git diff --check` clean.
+- [x] T016 Update [docs/platform-specification.md](../../docs/platform-specification.md) with a short "Service layer" section pointing to the contract, and mark spec 009 items in [checklists/requirements.md](checklists/requirements.md).

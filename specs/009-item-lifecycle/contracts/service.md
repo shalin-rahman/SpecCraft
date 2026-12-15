@@ -1,6 +1,6 @@
 # Service contract: `src/spec-service.js`
 
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16 (methods in §2–§8; §9 methods are stubs)
 **Spec**: [../spec.md](../spec.md) | **Plan**: [../plan.md](../plan.md) | **Shapes**: [008 data model](../../008-spec-store/data-model.md)
 
 Every interface (CLI, MCP, HTTP, web UI) calls these methods. None of them reads `.spec/` directly.
@@ -189,7 +189,7 @@ Runs every check below and never throws for a failed check. `ok` is `true` when 
 | `files-valid` | Any item, link, change set, project or agents file fails to parse or validate | `{ errors: [{ path, code, details }] }` |
 | `audit-chain` | `verifyAudit()` not ok | `{ brokenAt, reason }` |
 | `references` | Evidence IDs, link endpoints (item IDs only), clarification targets or change set targets that do not exist | `{ missing: [{ from, ref }] }` |
-| `counters` | A counter is lower than the largest ID in use for its prefix | `{ prefix, counter, maxInUse }` list |
+| `counters` | A counter is lower than the largest ID in use for its prefix | `{ counters: [{ prefix, counter, maxInUse }] }` |
 | `lock` | `.spec/.lock` exists and is older than 10 minutes | `{ ageMs }` |
 | `changesets` | An `open` change set whose ID appears in a target item's `history` (partially applied) | `{ ids }` |
 
@@ -235,6 +235,7 @@ patch = { title?, statement?, tags?, evidence?, confidence?, ...typeFields }
 - `patch` empty: `VALIDATION_FAILED`, rule `required`, path `patch`.
 - Read-only keys (`id`, `type`, `status`, `version`, `source`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `history`, `reviews`): `VALIDATION_FAILED`, rule `consistency`, message "read-only field; use transition".
 - `tags` and `evidence` replace the whole array.
+- On evidence items, `kind`, `locator`, `excerpt`, `contentHash` and `capturedAt` are also read-only (`consistency`): changing them would detach the item from its content hash. Add new evidence instead.
 - By status:
   - `draft`, `proposed`: merge, validate the merged item, write. Agent must be the creator (`PERMISSION_DENIED`). History action `update`. Audit `item.update`.
   - `approved`: build change set `{ title: "Update " + id, rationale: options.rationale ?? "Edit of approved item", operations: [{ op: "update", target: id, baseVersion: item.version, patch }] }` and call the same code as `createChangeset`. Audit `changeset.create`. `writes` lists the project file and the change set file only.
@@ -318,6 +319,8 @@ operations: [
 - `title` 1–200, `rationale` non-empty (`RATIONALE_REQUIRED`), `operations` 1–100.
 - Each `target` exists (`NOT_FOUND`). `baseVersion` equal to the current version, else `VERSION_CONFLICT`, `details: { target, baseVersion, currentVersion }`.
 - `update` targets must be `approved` or `draft`/`proposed`; `deprecate` targets must be `approved`. Else `INVALID_TRANSITION`.
+- A target may appear in one operation only (`VALIDATION_FAILED`, rule `unique`).
+- `create` items are checked against the item schema, and `create` and `link` evidence IDs must exist. Link endpoints and the "at least one evidence" rule are checked at apply, so a `link` operation may name an item created by an earlier `create` operation in the same change set by the ID it will get.
 - Status `open`. Writes: project file, change set file. Audit: `changeset.create`.
 
 ### `async reviewChangeset(id, { verdict, comment }, options)`
@@ -363,7 +366,7 @@ operations: [
 
 ### `async answerClarification(id, { answer }, options)`
 
-- Human only (`PERMISSION_DENIED`). `state` must be `open` (`INVALID_TRANSITION`). `answer` 1–4000.
+- Human only (`PERMISSION_DENIED`). `state` must be `open` (`INVALID_TRANSITION`). `answer` 1–2000 (the stored schema limit in the 008 data model).
 - Sets `answer`, `state: "answered"`, `answeredBy: actor`, `answeredAt`. Version + 1. History action `update`.
 - Audit: `clarification.answer`.
 
@@ -378,7 +381,7 @@ input = {
   kind,       // "code" | "test" | "doc" | "human-note" | "llm" (008 data model §3.11)
   locator,    // { path, startLine, endLine, symbol?, url? }
   excerpt,    // human-note and llm: required, 1–2000 characters. code, test, doc: ignored; built from the file
-  model,      // llm only; optional string, 1–100 characters
+  model,      // llm only; optional string, 1–100 characters. The item schema has no model field, so it is recorded in the audit record's details
   attachTo    // optional item ID
 }
 -> result: { item, deduplicated: boolean }

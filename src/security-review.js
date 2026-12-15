@@ -1,10 +1,12 @@
+import { SECRET_LITERAL_PATTERN } from "./redaction.js";
+
 export class SecurityReviewRunner {
   constructor(rules = []) {
     this.rules = [
       {
         id: "secret-literal",
         severity: "high",
-        pattern: /(?:AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{35}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|token\s*[:=]\s*["'][^"']+["'])/i,
+        pattern: SECRET_LITERAL_PATTERN,
         summary: "Potential secret or credential literal present in code or config."
       },
       {

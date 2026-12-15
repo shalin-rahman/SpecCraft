@@ -2,7 +2,7 @@
 
 **Feature Branch**: `009-item-lifecycle`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 **Scope**: [product scope](../../docs/product-scope.md) §6.4 (lifecycle), §6.5 (actors and permissions), §6.6 (service layer), §6.7 (change sets), §6.8 (error codes), §6.10 (evidence), §9 (security rules)
 **Covers**: FR-002, FR-003, FR-004, FR-009, FR-020; acceptance criteria AC-10 (service part), AC-12, AC-13
 **Depends on**: [spec 008](../008-spec-store/spec.md) (store, schema, errors)

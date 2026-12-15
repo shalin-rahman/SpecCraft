@@ -13,7 +13,7 @@
 - [x] Reused code is named with its file and lines: `SECRET_LITERAL_PATTERN` (`src/security-review.js` line 7), the path check (`src/platform-http.js` lines 102–115), `KNOWLEDGE_RELATIONSHIP_TYPES`.
 - [x] Each task names its test file, test name and assertion.
 - [x] Methods owned by specs 012–017 are listed with signature and owner, with "owner spec's contract wins".
-- [ ] Implementation done and `npm test` passes.
+- [x] Implementation done and `npm test` passes (2026-12-16: 255 of 255 on Node 26.15.0).
 
 ## Analysis
 

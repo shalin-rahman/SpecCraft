@@ -1,7 +1,7 @@
 # Implementation Plan: Item lifecycle and service layer
 
 **Branch**: `009-item-lifecycle` | **Date**: 2026-11-27 | **Spec**: [spec.md](spec.md) | **Contract**: [contracts/service.md](contracts/service.md)
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 
 ## Summary
 
@@ -82,7 +82,7 @@ export function requirePermission(actor, permission, config)
   // throws SpecError PERMISSION_DENIED { actor: actor.id, permission }
 ```
 
-An agent not listed in `config.agents` gets `config.default`.
+An agent not listed in `config.actors`, or listed without `permissions`, gets `config.defaultAgentPermissions`.
 
 ### `src/redaction.js`
 
