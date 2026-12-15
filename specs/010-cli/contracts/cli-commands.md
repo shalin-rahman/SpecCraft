@@ -14,7 +14,7 @@ export async function main(argv, io = {})   // returns the exit code; never call
 //        clock = () => new Date(), stdin = process.stdin }
 export const COMMANDS                       // frozen array of command definitions (§4)
 export function resolveRoot({ cwd, rootFlag })   // §2
-export function resolveCliActor({ root, env, actorFlag, gitUserName, osUserName })  // §3
+export function resolveCliActor({ env, actorFlag, gitUserName, osUserName, agents })  // §3; agents = loadAgents(root) result, needed only for step 3
 ```
 
 ```js
@@ -41,7 +41,7 @@ No subprocess is used. `init` uses the same rule, so `speccraft init` inside a s
 
 Product scope §6.5, where actors are defined, sets the rule. Exact steps:
 
-1. Read `.spec/agents.json` with `loadAgents(root)` (spec 009). A missing store gives the empty config.
+1. Read `.spec/agents.json` with `loadAgents(root)` (spec 009) when step 3 needs it, so a corrupt `agents.json` does not stop `doctor` run without `--actor`. A missing store gives the empty config.
 2. If `SPECCRAFT_AGENT_ID` is set and not empty:
    - `--actor` given and it names a `human:` entry: `VALIDATION_FAILED`, path `actor`, message "SPECCRAFT_AGENT_ID is set; cannot act as a human".
    - Else actor = `{ kind: "agent", id: slug(--actor without "agent:" prefix, or SPECCRAFT_AGENT_ID) }`.
@@ -70,6 +70,8 @@ The CLI needs no token (product scope §6.5).
 | `--version`, `-v` | boolean | Print `package.json` `version` and a newline; exit 0 |
 
 `speccraft` with no arguments prints the command list to stdout and exits 0.
+
+Global flags may also come before the command (`speccraft --root ../app list`); they are moved after the command words before parsing.
 
 ## 5. Commands
 
@@ -152,7 +154,7 @@ Human output (no `--json`) goes to stdout:
 | List | One line per record: `<id>  <status>  <title>` (links: `<id>  <from> -<type>-> <to>  <status>`); then `next: <cursor>` when a next page exists |
 | `status` | Project name, schema version, and a count per type and status |
 | `audit` | `<sequence>  <createdAt>  <actor kind:id>  <operation>  <target>  <summary>`, then `chain: verified` or `chain: BROKEN` |
-| `doctor` | `ok    <name>` or `FAIL  <name>  <message>` per check |
+| `doctor` | `ok    <name>` or `FAIL  <name>  <message>` per check; a check the service skipped (message starts `skipped:`, only when the store is missing) prints `skip  <name>` |
 | `token create` | The token on its own line, then `Store it now. It is shown once.` on stderr |
 
 `--json` output goes to stdout as one JSON document and a newline, from `stableStringify`:
@@ -188,9 +190,10 @@ Secrets: every string printed in human output passes `redactSecrets` from `src/r
 ## 8. Actor tokens (`src/actor-tokens.js`)
 
 ```js
-export async function createToken(root, { actor, kind }, { clock = () => new Date() } = {})
+export async function createToken(root, { actor, kind }, { clock = () => new Date(), by } = {})
   // -> { actor, token }   token: 32 random bytes from crypto.randomBytes, base64url (43 chars)
-export async function revokeToken(root, { actor })          // -> { actor, revoked: boolean }
+export async function revokeToken(root, { actor }, { clock = () => new Date(), by } = {})  // -> { actor, revoked: boolean }
+  // by: the CLI actor running the command, recorded as the audit record's actor; default { kind: "system", id: "speccraft" }
 export async function listTokens(root)                       // -> [{ id, kind, hasToken, createdAt, permissions }]
 export async function findActorByToken(root, token)          // -> agents.json entry or null
 export function hashToken(token)                             // "sha256:" + hex sha256 of the UTF-8 token

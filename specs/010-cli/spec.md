@@ -2,7 +2,7 @@
 
 **Feature Branch**: `010-cli`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented 2026-12-16
 **Scope**: [product scope](../../docs/product-scope.md) §6.5 (actors, permissions, tokens), §6.6 (service layer), §6.8 (error codes and exits), §6.9 (interface names)
 **Covers**: FR-001, FR-002, FR-017, FR-022, FR-023; acceptance criteria AC-01, AC-10 (doctor part), AC-11, AC-17 (local part)
 **Depends on**: [spec 008](../008-spec-store/spec.md) (store, errors, stable JSON), [spec 009](../009-item-lifecycle/spec.md) (service, permissions, redaction)
@@ -30,7 +30,7 @@ A developer runs `speccraft init` in a Git repo and gets a working `.spec/` fold
 
 A developer adds, edits, proposes, approves and links items, with the same rules the service enforces.
 
-**Independent Test**: `add requirement --title "Refund approval" --statement "..."` prints `created REQ-0001` and exits 0. `approve REQ-0001` with no rationale exits 2 and prints `error: RATIONALE_REQUIRED`. With `SPECCRAFT_AGENT_ID=bot`, `approve REQ-0001 --rationale x --evidence EVD-0001` exits 5 with `HUMAN_APPROVAL_REQUIRED`.
+**Independent Test**: `add requirement --title "Refund approval" --statement "..." --field kind=functional` prints `created REQ-0001` and exits 0. `approve REQ-0001` with no rationale exits 2 and prints `error: RATIONALE_REQUIRED`. With `SPECCRAFT_AGENT_ID=bot`, `approve REQ-0001 --rationale x --evidence EVD-0001` exits 5 with `HUMAN_APPROVAL_REQUIRED`.
 
 ### User Story 3 - Scripts and agents read JSON (Priority: P1)
 

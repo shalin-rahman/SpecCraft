@@ -2,6 +2,45 @@
 
 This guide covers the reference service in this repository. It runs locally and keeps scan results and proposals in memory; it is not a production deployment.
 
+## Keep requirements in `.spec/` with the CLI
+
+The `speccraft` command reads and changes the `.spec/` store through the same service the adapters will use ([spec 010](../specs/010-cli/spec.md)). The package is not published yet. From a checkout, run `node bin/speccraft.js`, or run `npm link` once so `speccraft` is on your path. The examples below use `speccraft`.
+
+Create the store at the root of your Git repository. Running it from a subfolder finds the repository root, and running it twice changes nothing:
+
+```powershell
+speccraft init
+```
+
+`init` creates `.spec/project.json`, the `items`, `links` and `changesets` folders and an empty `audit.jsonl`, and adds `.spec/.cache/`, `.spec/.lock` and `.spec/audit.jsonl.lock` to `.gitignore`.
+
+Add a requirement, give it evidence, propose it and approve it. A requirement needs a `kind` (`functional`, `non-functional`, `constraint`, `integration` or `compliance`), set with `--field`:
+
+```powershell
+speccraft add requirement --title "Refund approval" --statement "An ops lead approves refunds over 500 EUR." --field kind=functional
+speccraft evidence add --kind code --path src/refunds.js --lines 10-24 --attach-to REQ-0001
+speccraft propose REQ-0001
+speccraft approve REQ-0001 --rationale "Matches the finance policy"
+```
+
+Approval needs a human actor, a rationale and at least one evidence item. Editing an approved item opens a change set (`opened CS-0001`) for review instead of changing the item. Use `list`, `search`, `show`, `links` and `audit` to read the store, and `--help` on any command for its flags.
+
+Every command accepts `--json` for one JSON document on stdout (errors included), `--dry-run` to see the writes without making them, and `--root <path>` to work on another repository.
+
+**Who you act as.** The CLI uses your `git config user.name`, or your OS user name when that is empty. An agent sets `SPECCRAFT_AGENT_ID`, which makes it an agent actor: it can propose and, with the `review` permission in `.spec/agents.json`, add advisory reviews, but it cannot approve, reject, deprecate or apply change sets.
+
+**Check the store** after a merge or a crash:
+
+```powershell
+speccraft doctor
+```
+
+It checks that every file loads, that the audit hash chain is intact (it names the first broken record), that references point at existing records, that ID counters are ahead of the IDs in use, and that no lock is older than 10 minutes.
+
+**Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. The HTTP adapter that checks these tokens is spec 011 and is not built yet.
+
+Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). The engine commands (`review`, `reverse`, `sync`, `context`, `export`, `serve`, `mcp` and others) are listed in the contract but belong to specs 011–017 and are not available yet.
+
 ## Start the service
 
 Use Node.js 20 or newer. In a fresh checkout, install dependencies with `npm ci` and start the service in one PowerShell window:

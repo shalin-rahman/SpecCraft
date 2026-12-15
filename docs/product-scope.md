@@ -63,7 +63,7 @@ Each row is one Spec Kit folder. "FR" is the Product Specification functional re
 | --- | --- | --- | --- |
 | [008](../specs/008-spec-store/spec.md) | `.spec/` store: schema, IDs, file layout, audit, versions | FR-001, FR-004, FR-009, FR-021, FR-023 | Not started. In-memory `createSpecProject` and a single-file `ProjectRepository` exist |
 | [009](../specs/009-item-lifecycle/spec.md) | Lifecycle, reviews, change sets, clarifications, service layer | FR-002, FR-003, FR-004, FR-009, FR-020 | Partial. `transitionReviewState` enforces human approval and evidence on graph nodes only |
-| [010](../specs/010-cli/spec.md) | `speccraft` CLI | FR-001, FR-002, FR-017, FR-022, FR-023 | Not started |
+| [010](../specs/010-cli/spec.md) | `speccraft` CLI | FR-001, FR-002, FR-017, FR-022, FR-023 | Done 2026-12-16 for the store, item and token commands (`src/cli.js`, `src/actor-tokens.js`, `bin/speccraft.js`). Engine commands are added by their owner specs |
 | [011](../specs/011-mcp-http-adapters/spec.md) | MCP stdio server and HTTP API over the service layer | FR-017, FR-019, FR-024 (single team) | Partial. HTTP server with scan routes; no MCP |
 | [012](../specs/012-spec-review-findings/spec.md) | Spec review engine and findings | FR-003, FR-005, FR-006, FR-007, FR-008 | Partial. `analyzeRequirement` checks 7 vague words, actor and condition by regex |
 | [013](../specs/013-brownfield-candidates/spec.md) | Brownfield candidates with evidence | FR-011, FR-012 | Partial. One low-confidence candidate per symbol |

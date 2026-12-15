@@ -13,7 +13,7 @@
 - [x] Token create, revoke, list and lookup have signatures, checks, errors and audit records (contract §8).
 - [x] Reused code is named with its module: service, permissions, redaction, errors, stable JSON, schema, store, `persistAtomically`.
 - [x] Each task names its test file, test name and assertion.
-- [ ] Implementation done and `npm test` passes.
+- [x] Implementation done and `npm test` passes (2026-12-16, 348 of 348).
 
 ## Analysis
 

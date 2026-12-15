@@ -4,6 +4,9 @@
   "description": "A project knowledge layer for requirements, decisions, evidence, and implementation traceability.",
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "speccraft": "bin/speccraft.js"
+  },
   "scripts": {
     "test": "node --test",
     "test:unit": "node --test test/**/*.test.js",

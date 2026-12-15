@@ -84,8 +84,9 @@ Output writes use a helper that catches `EPIPE` on `io.stdout`.
 ### `src/cli-format.js`
 
 ```js
-export function formatHuman(commandPath, value, { dryRun })   // string, contract §6 table
-export function formatError(error, { json })                   // { stdout, stderr }
+export function formatHuman(kind, value, { dryRun, root })    // { stdout, stderr }; kind is the command's `format` key, contract §6 table
+export function formatJson(value)                              // stableStringify(value)
+export function formatError(error, { json, debug })            // { stdout, stderr }
 ```
 
 Kept apart from `src/cli.js` so engine specs add a format case without touching the parser.
