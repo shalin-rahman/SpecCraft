@@ -139,8 +139,17 @@ function reviewRows(value, { dryRun }) {
   return rows;
 }
 
+function reverseRows(value, { dryRun }) {
+  const { candidates, skipped } = value.result;
+  const rows = candidates.map((candidate) => `${candidate.id}  ${candidate.type}  ${candidate.confidence}  ${candidate.key}`);
+  for (const skip of skipped) rows.push(`skip  ${skip.reason}  ${skip.key}${skip.by.length ? `  (${skip.by.join(", ")})` : ""}`);
+  rows.push(`${dryRun ? "dry run: " : ""}${candidates.length} created, ${skipped.length} skipped`);
+  return rows;
+}
+
 const FORMATS = {
   review: (value, options) => lines(reviewRows(value, options)),
+  reverse: (value, options) => lines(reverseRows(value, options)),
   validate: (value) => {
     if (!value.review) return formatDoctor(value.doctor);
     return lines(reviewRows(value.review, { dryRun: true }));

@@ -5,11 +5,13 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { can, loadAgents, requirePermission } from "./agent-permissions.js";
+import { BabelEvidenceProvider } from "./evidence-provider.js";
 import { FINDINGS_INDEX, recordFindings } from "./findings.js";
 import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
 import { resolveInsideRoot } from "./path-guard.js";
 import { createProviderRouter } from "./provider-router.js";
 import { redactSecrets } from "./redaction.js";
+import { REVERSE_KINDS, planCandidates } from "./reverse-engineer.js";
 import {
   CATEGORIES, DETECTORS, REVIEWED_TYPES, SEVERITIES, itemText, parseRequirementDoc, runDetectors, scoreTargets
 } from "./review-engine.js";
@@ -37,6 +39,8 @@ const CHANGESET_REVIEW_VERDICTS = ["approve", "request-changes", "reject", "comm
 const HIDDEN_FROM_SEARCH = ["deprecated", "rejected"];
 const RESOLUTIONS = ["fixed", "accepted-risk", "false-positive"];
 const FINDING_LIST_STATES = ["open", "resolved", "all"];
+// Reverse-engineered candidates are written by the tool; the caller is the audit actor (spec 013 plan decision 5).
+const SYSTEM_ACTOR = Object.freeze({ id: "speccraft", kind: "system" });
 const LLM_CATEGORIES = ["ambiguity", "incompleteness", "contradiction", "duplicate"];
 const LLM_TARGET_LIMIT = 50;
 const LLM_PER_TARGET = 5;
@@ -52,7 +56,6 @@ const EVIDENCE_READ_ONLY = ["kind", "locator", "excerpt", "contentHash", "captur
 
 // Methods owned by later specs (contract §9). The owner spec replaces each stub.
 const LATER_METHODS = Object.freeze({
-  reverse: "spec 013",
   sync: "spec 014",
   verify: "spec 014",
   impact: "spec 016",
@@ -137,7 +140,7 @@ function countBy(values, keyOf) {
   return counts;
 }
 
-export function createSpecService({ root, clock = () => new Date(), actor, fetchImpl } = {}) {
+export function createSpecService({ root, clock = () => new Date(), actor, fetchImpl, evidenceProvider } = {}) {
   const store = createSpecStore({ root, clock });
   const who = checkActor(actor);
   const isHuman = who.kind === "human";
@@ -1440,6 +1443,114 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     });
   }
 
+  // ---------- brownfield candidates (spec 013, data-model.md §3-§8) ----------
+
+  async function checkReverseInput(body) {
+    if (!isObject(body)) throw invalid("input", "type", "must be an object");
+    const { paths = [], kinds = [...REVERSE_KINDS] } = body;
+    if (!Array.isArray(paths)) throw invalid("paths", "type", "must be an array of paths");
+    if (paths.length > 100) throw invalid("paths", "max", "must have at most 100 entries");
+    const relativePaths = [];
+    let wholeRepository = false;
+    for (const [index, path] of paths.entries()) {
+      if (typeof path !== "string" || path.length === 0) throw invalid(`paths[${index}]`, "type", "must be a non-empty string");
+      const { relative } = await resolveInsideRoot(root, path, { mustExist: true });
+      if (relative === "") wholeRepository = true;
+      else if (!relativePaths.includes(relative)) relativePaths.push(relative);
+    }
+    return { paths: wholeRepository ? [] : relativePaths, kinds: checkReverseKinds(kinds) };
+  }
+
+  function checkReverseKinds(kinds) {
+    if (!Array.isArray(kinds)) throw invalid("kinds", "type", "must be an array");
+    if (kinds.length < 1) throw invalid("kinds", "min", `must name at least one of: ${REVERSE_KINDS.join(", ")}`);
+    for (const [index, kind] of kinds.entries()) {
+      if (!REVERSE_KINDS.includes(kind)) throw invalid(`kinds[${index}]`, "enum", `must be one of: ${REVERSE_KINDS.join(", ")}`);
+      if (kinds.indexOf(kind) !== index) throw invalid(`kinds[${index}]`, "unique", "must not repeat a kind");
+    }
+    return kinds;
+  }
+
+  // Facts from files over the project's size limit are dropped: captureEvidence would refuse them.
+  function factsWithinLimit(facts, limit) {
+    const oversize = new Set(facts.scan.files.filter((file) => file.bytes > limit).map((file) => file.path));
+    if (oversize.size === 0) return facts;
+    const keep = (fact) => !oversize.has(fact.file);
+    return { ...facts, symbols: facts.symbols.filter(keep), routes: facts.routes.filter(keep), tests: facts.tests.filter(keep) };
+  }
+
+  async function reverse(input = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    const body = input ?? {};
+    let scope;
+    return mutate("reverse", [body], options, async () => {
+      scope = await checkReverseInput(body);
+      await requireAgent("propose");
+    }, async (ctx) => {
+      const provider = evidenceProvider ?? new BabelEvidenceProvider({ root });
+      const limit = ctx.project.settings?.scan?.maxFileBytes ?? 512000;
+      const facts = factsWithinLimit(await provider.scan({ paths: scope.paths }), limit);
+      const contents = new Map((facts.scan?.files ?? []).map((file) => [file.path, file.content]));
+      const readLines = (path) => String(contents.get(path) ?? "").replace(/\r\n/g, "\n").split("\n");
+      const records = [...(await store.listItems()), ...(await store.listLinks())];
+      const plan = planCandidates({ facts, kinds: scope.kinds, items: records, readLines });
+
+      const files = [];
+      const candidates = [];
+      const evidence = [];
+      const newEvidence = [];
+      const links = [];
+      const captured = new Map();
+      const stamp = { createdAt: ctx.now, createdBy: SYSTEM_ACTOR, updatedAt: ctx.now, updatedBy: SYSTEM_ACTOR };
+      for (const draft of plan.drafts) {
+        const where = draft.evidence;
+        const evidenceKey = [where.kind, where.path, where.startLine, where.endLine].join("\u0000");
+        let evidenceId = captured.get(evidenceKey);
+        if (!evidenceId) {
+          const { item: evidenceItem, deduplicated } = await ctx.captureEvidence(where);
+          evidenceId = evidenceItem.id;
+          captured.set(evidenceKey, evidenceId);
+          evidence.push({ id: evidenceId, deduplicated });
+          if (!deduplicated) {
+            newEvidence.push(evidenceId);
+            files.push({ kind: "item", value: evidenceItem, expectedVersion: 0, action: "create" });
+          }
+        }
+        const id = ctx.nextId(PREFIXES[draft.item.type]);
+        const item = validateItem({
+          ...draft.item, id, status: "proposed", source: "reverse-engineered", version: 1, evidence: [evidenceId],
+          reviews: [], history: [{ action: "create", actor: SYSTEM_ACTOR, at: ctx.now, version: 1, changeset: null }], ...stamp
+        });
+        files.push({ kind: "item", value: item, expectedVersion: 0, action: "create" });
+        let linkId = null;
+        if (draft.link) {
+          linkId = ctx.nextId("LINK");
+          const link = validateLink({
+            id: linkId, from: id, to: draft.link.to, type: draft.link.type, status: "proposed", source: "reverse-engineered",
+            confidence: draft.link.confidence, evidence: [evidenceId],
+            rationale: `Reverse-engineered from ${draft.source.file}:${draft.source.line}`, version: 1, ...stamp
+          });
+          files.push({ kind: "link", value: link, expectedVersion: 0, action: "create" });
+          links.push(linkId);
+        }
+        candidates.push({ id, type: item.type, key: draft.key, confidence: item.confidence, linkId });
+      }
+
+      const result = { candidates, evidence, links, skipped: plan.skipped };
+      if (candidates.length === 0) return { result, files: [] };
+      const created = candidates.map((candidate) => candidate.id);
+      return {
+        result,
+        files,
+        audit: {
+          operation: "reverse.run", target: "*", beforeVersion: null, afterVersion: null,
+          summary: `reverse: ${created.length} created, ${plan.skipped.length} skipped`,
+          details: { created, evidence: newEvidence, links }
+        }
+      };
+    });
+  }
+
   // ---------- doctor (contract §3) ----------
 
   async function scanStoreFiles() {
@@ -1623,6 +1734,7 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     reviewSpec,
     listFindings,
     resolveFinding,
+    reverse,
     ...stubs
   };
   Object.defineProperty(service, "actor", { value: who, enumerable: true });

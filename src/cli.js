@@ -450,6 +450,18 @@ export const COMMANDS = Object.freeze([
       service.resolveFinding(id, { resolution: values.resolution, rationale: values.rationale }, options)
   },
   {
+    path: ["reverse"], positionals: { min: 0, max: 100, names: ["paths…"] }, mutation: true, format: "reverse",
+    options: { kinds: str },
+    summary: "Propose candidate items from routes, exported functions and tests",
+    run({ service, values, positionals, root, io, options }) {
+      const kinds = values.kinds === undefined ? undefined : values.kinds.split(",").map((kind) => kind.trim()).filter(Boolean);
+      return service.reverse(defined({
+        paths: positionals.length ? positionals.map((path) => rootRelative(root, io.cwd, path)) : undefined,
+        kinds
+      }), options);
+    }
+  },
+  {
     path: ["token", "create"], positionals: none, options: { kind: str }, tokenCommand: true, format: "token-create", noRedact: true,
     summary: "Create an HTTP token for an actor (shown once)",
     run({ values, root, actor, io }) {

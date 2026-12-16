@@ -1,7 +1,7 @@
 import { dirname, extname, join, normalize } from "node:path";
 import { createDefaultParserRegistry } from "./parser-adapter.js";
 
-function isTestFile(path) {
+export function isTestFile(path) {
   return /(^|[\\/])tests?([\\/]|$)|(?:\.test|\.spec)\.[^.]+$|(?:^|_)test\.py$/i.test(path);
 }
 

@@ -1,5 +1,7 @@
 import { parse as parseJavaScript } from "@babel/parser";
 
+const ROUTE_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+
 const commonResult = () => ({
   symbols: [],
   imports: [],
@@ -30,6 +32,29 @@ function declarationNames(node) {
   return [];
 }
 
+function propertyKey(property) {
+  if (property?.type !== "ObjectProperty" || property.computed) return null;
+  if (property.key?.type === "Identifier") return property.key.name;
+  if (property.key?.type === "StringLiteral") return property.key.value;
+  return null;
+}
+
+// A route-table entry: { method: "post", path: "/x", handler: fn } with literal method and path (spec 013 data model §1).
+function routeTableEntry(node) {
+  const properties = new Map();
+  for (const property of node.properties ?? []) {
+    const key = propertyKey(property);
+    if (key && !properties.has(key)) properties.set(key, property.value);
+  }
+  const method = properties.get("method");
+  const path = properties.get("path");
+  if (method?.type !== "StringLiteral" || path?.type !== "StringLiteral") return null;
+  const verb = method.value.toUpperCase();
+  if (!ROUTE_METHODS.has(verb) || !path.value.startsWith("/")) return null;
+  const handler = properties.get("handler");
+  return { method: verb, path: path.value, handler: handler?.type === "Identifier" ? handler.name : null };
+}
+
 function parseJavaScriptSource(file, language) {
   const result = commonResult();
   const plugins = language === "typescript" ? ["typescript", "jsx"] : ["jsx"];
@@ -51,6 +76,7 @@ function parseJavaScriptSource(file, language) {
   }
 
   const symbolNames = new Map();
+  const localExportNames = new Set();
   const addSymbol = (name, kind, node) => {
     if (!name) return;
     const line = node.loc?.start.line ?? 1;
@@ -62,6 +88,26 @@ function parseJavaScriptSource(file, language) {
       kind,
       file: file.path,
       line,
+      endLine: node.loc?.end.line ?? line,
+      evidence: `${file.path}:${line}`
+    });
+  };
+  // A route found both as a call and as a table entry on the same line is kept once.
+  const routeKeys = new Set();
+  const addRoute = (route, node) => {
+    const line = node.loc?.start.line ?? 1;
+    const id = `${file.path}#${route.method} ${route.path}`;
+    const key = `${id}\u0000${line}`;
+    if (routeKeys.has(key)) return;
+    routeKeys.add(key);
+    result.routes.push({
+      id,
+      method: route.method,
+      path: route.path,
+      file: file.path,
+      line,
+      endLine: node.loc?.end.line ?? line,
+      handler: route.handler,
       evidence: `${file.path}:${line}`
     });
   };
@@ -105,6 +151,12 @@ function parseJavaScriptSource(file, language) {
         }))
       });
     }
+    if (node.type === "ExportNamedDeclaration" && !node.source) {
+      for (const specifier of node.specifiers ?? []) if (specifier.local?.name) localExportNames.add(specifier.local.name);
+    }
+    if (node.type === "ExportDefaultDeclaration" && node.declaration?.type === "Identifier") {
+      localExportNames.add(node.declaration.name);
+    }
     if (node.type === "ExportNamedDeclaration" || node.type === "ExportDefaultDeclaration") {
       result.exports.push({
         names: declarationNames(node.declaration).length
@@ -125,27 +177,26 @@ function parseJavaScriptSource(file, language) {
       if (callee === "test" || callee === "it" || callee === "describe") {
         const title = args[0]?.value;
         if (typeof title === "string") {
+          const line = node.loc?.start.line ?? 1;
           result.tests.push({
             id: `${file.path}#test:${title}`,
             name: title,
             file: file.path,
-            line: node.loc?.start.line ?? 1,
-            evidence: `${file.path}:${node.loc?.start.line ?? 1}`
+            line,
+            endLine: node.loc?.end.line ?? line,
+            evidence: `${file.path}:${line}`
           });
         }
       }
       const routeMethod = callee?.match(/(?:^|\.)(get|post|put|patch|delete|all)$/i)?.[1]?.toUpperCase();
       const routePath = args[0]?.type === "StringLiteral" ? args[0].value : null;
       if (routeMethod && typeof routePath === "string" && routePath.startsWith("/")) {
-        result.routes.push({
-          id: `${file.path}#${routeMethod} ${routePath}`,
-          method: routeMethod,
-          path: routePath,
-          file: file.path,
-          line: node.loc?.start.line ?? 1,
-          evidence: `${file.path}:${node.loc?.start.line ?? 1}`
-        });
+        addRoute({ method: routeMethod, path: routePath, handler: null }, node);
       }
+    }
+    if (node.type === "ObjectExpression") {
+      const entry = routeTableEntry(node);
+      if (entry) addRoute(entry, node);
     }
 
     for (const [key, value] of Object.entries(node)) {
@@ -163,15 +214,36 @@ function parseJavaScriptSource(file, language) {
   };
 
   visit(ast.program);
-  const exportedNames = new Set(result.exports.flatMap((item) => item.names));
-  for (const symbol of result.symbols) symbol.exported = exportedNames.has(symbol.name);
+  // `export { a as b }` exports the local symbol `a`; a method is exported with its class (spec 013 data model §2).
+  const exportedNames = new Set([...result.exports.flatMap((item) => item.names), ...localExportNames]);
+  for (const symbol of result.symbols) {
+    const owner = symbol.kind === "method" ? symbol.name.split(".")[0] : symbol.name;
+    symbol.exported = exportedNames.has(symbol.name) || exportedNames.has(owner);
+  }
   return result;
+}
+
+// Last line (1-based) of the block that starts at `start` (0-based): the line before the next non-blank,
+// non-comment line indented the same or less, else the end of the file. Trailing blank lines are not counted.
+function pythonBlockEnd(lines, start, indentation) {
+  let end = lines.length - 1;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const text = lines[index];
+    if (!text.trim() || text.trim().startsWith("#")) continue;
+    if (text.match(/^\s*/)[0].replace(/\t/g, "    ").length <= indentation) {
+      end = index - 1;
+      break;
+    }
+  }
+  while (end > start && !lines[end].trim()) end -= 1;
+  return end + 1;
 }
 
 function parsePythonSource(file) {
   const result = commonResult();
   const classScopes = [];
-  for (const [index, sourceLine] of file.content.split(/\r?\n/).entries()) {
+  const sourceLines = file.content.split(/\r?\n/);
+  for (const [index, sourceLine] of sourceLines.entries()) {
     const match = sourceLine.match(/^(\s*)(?:(?:async\s+)?def\s+([A-Za-z_]\w*)|class\s+([A-Za-z_]\w*))/);
     if (!match) continue;
     const indentation = match[1].replace(/\t/g, "    ").length;
@@ -187,6 +259,7 @@ function parsePythonSource(file) {
       kind,
       file: file.path,
       line,
+      endLine: pythonBlockEnd(sourceLines, index, indentation),
       evidence: `${file.path}:${line}`
     });
     if (isClass) classScopes.push({ name, indentation });

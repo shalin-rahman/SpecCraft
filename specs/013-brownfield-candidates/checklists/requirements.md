@@ -15,7 +15,7 @@
 - [x] Result, `writes` order and audit record have exact shapes (data model §7 and §8).
 - [x] Reused code is named with its module (plan "Reused code").
 - [x] Each task names its test file, test name and assertion.
-- [ ] Implementation done and `npm test` passes.
+- [x] Implementation done and `npm test` passes (500 tests, 2026-12-16).
 
 ## Analysis
 
@@ -28,5 +28,5 @@
 - [x] No item schema change; specs 008 and 010 stay as written.
 - [x] No new npm dependency.
 - [x] Open choices recorded in plan "Decisions" 3–12.
-- [ ] SC-004 timing (T011) waits for the spec 019 1k generated fixture.
+- [ ] SC-004 timing (T011) waits for the spec 019 1k generated fixture. Still open 2026-12-16.
 - [ ] Owner confirms plan decisions 3 (three candidate kinds), 4 (confidence values), 5 (system actor creates candidates) and 7 (a rejection blocks the key for good).

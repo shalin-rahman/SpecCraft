@@ -9,7 +9,7 @@ All are additive. Existing fields and IDs do not change.
 | Change | Rule |
 | --- | --- |
 | Symbol `endLine` (JS/TS) | `addSymbol` records `endLine: node.loc?.end.line ?? line` |
-| Symbol `endLine` (Python) | the line before the next `def` or `class` whose indent is the same or lower, else the last line of the file; trailing blank lines are not counted |
+| Symbol `endLine` (Python) | the line before the next non-blank, non-comment line whose indent is the same or lower (a `def`, `class`, decorator or statement), else the last line of the file; trailing blank lines are not counted |
 | Test `endLine` (JS/TS) | `result.tests` entries record `endLine: node.loc?.end.line ?? line` (the whole `test(...)` call) |
 | Test `endLine` (Python) | copied from the symbol |
 | Route table | in a JS/TS file, an `ObjectExpression` with a `method` property that is a string literal in `GET POST PUT PATCH DELETE HEAD OPTIONS` (any case) and a `path` property that is a string literal starting with `/` is a route. Push `{ id: "<file>#<METHOD> <path>", method, path, file, line, endLine, handler, evidence }`. `handler` is the name when the `handler` property is an `Identifier`, else `null`. Same `id` format as call routes |
@@ -48,7 +48,7 @@ Rules:
 
 - `paths` are repository-relative, already checked by the caller. A file is in scope when `paths` is empty, or its path equals an entry, or starts with an entry followed by `/`. Only `symbols`, `routes` and `tests` are filtered.
 - Each file is parsed once with `parserRegistry.parse(file)`. `buildCodeGraph` gets the same registry.
-- `exported` (JS/TS): true when the symbol name is in any `exports[].names`, or is the default export, or the symbol is a method whose class is exported (method `id` is `<file>#<Class>.<method>`, so the class name is the part before the first `.`).
+- `exported` (JS/TS): true when the symbol name is in any `exports[].names`, or is the default export, or is the local name in `export { local as name }` (not a re-export with `from`), or the symbol is a method whose class is exported (method `id` is `<file>#<Class>.<method>`, so the class name is the part before the first `.`). The parser sets this flag.
 - `exported` (Python): true when the name does not start with `_` and the symbol is top-level (not a method).
 - `isTest` = `isTestFile(file.path)`.
 - Order: by `file`, then `line`, then `id`.
@@ -155,6 +155,10 @@ Check in this order. The first match decides. `by` lists the IDs found, sorted.
 | 3 | `exists` | a non-rejected API item with source `reverse-engineered` and the same method and normalised path | a non-rejected requirement with source `reverse-engineered` that is the `from` of a non-rejected link to `code:<file>#<name>` | a non-rejected test-spec with source `reverse-engineered`, the same title and the file in `codeRefs` |
 | 4 | `covered` | any other non-rejected API item with the same method and normalised path (compare after normalising both) | first, non-rejected links whose `from` or `to` is `code:<file>#<name>` (for a method, also `code:<file>#<Class>`), `by` = those link IDs; only if there are none, non-rejected items that list in `evidence` a non-rejected evidence item with `locator.path` = file and `locator.symbol` = name, `by` = those item IDs | any non-rejected test-spec whose `codeRefs` contains `code:<file>` and whose title equals the test title |
 | 5 | `unsupported-name` | none | name fails `CODE_REF_PATTERN` | none |
+
+A test whose line range holds another test in the same file is skipped with reason `container` before the checks above (§4.3).
+
+`unsupported-name` also applies where the item or link would fail its schema: a route whose method is not an API method (`app.all(...)` gives `ALL`) or whose normalised path has whitespace, a test with a blank title, and any fact whose `code:<file>` ref fails `CODE_REF_PATTERN` (a path with a space). `by` is empty for `container`, `duplicate-in-run` and `unsupported-name`.
 
 A skip creates nothing and captures no evidence.
 

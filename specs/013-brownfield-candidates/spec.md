@@ -2,7 +2,7 @@
 
 **Feature Branch**: `013-brownfield-candidates`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16 (SC-002 and SC-004 not measured yet)
 **Scope**: [product scope](../../docs/product-scope.md) §4 (feature table row 013), §6 (shared contracts), §8 (quality targets)
 **Covers**: FR-011 (reverse engineering from code), FR-012 (evidence on every candidate); acceptance criterion AC-06
 **Depends on**: [spec 008](../008-spec-store/spec.md) (store, item schema, fixture), [spec 009](../009-item-lifecycle/spec.md) (service, `ctx.captureEvidence`, permissions), [spec 010](../010-cli/spec.md) (the `reverse` command row)

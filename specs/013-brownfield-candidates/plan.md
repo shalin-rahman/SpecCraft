@@ -33,16 +33,17 @@ Decisions marked "owner" were made by the project owner; "open" are choices made
 
 1. **Owner (D-06)**: keep the Babel graph behind a `CodeEvidenceProvider` port. A later provider (tree-sitter, LSP) implements the same `scan`.
 2. **Owner (D-26)**: impact targets are spec 016. This spec's targets are candidate precision ≥ 0.70 and recall ≥ 0.60 (product scope §8, quality targets).
-3. **Open**: Three candidate kinds only: route → `api`, exported function or method → `requirement`, test → `test-spec`. Guard `rule` candidates, Python routes, entities and workflows wait for v2. They need more than a lexical parser to be useful.
-4. **Open**: Confidence is 0.5 for routes and tests, 0.4 for functions, 0.3 for Python functions (data model §5). All stay below imported items (0.6, spec 017 plan decision 4).
-5. **Open**: Candidates are created by the system actor `speccraft`, not the caller. The caller is the audit actor. This keeps "who wrote it" honest: the tool did, a person ran it.
+3. **Owner, 2026-12-16**: four candidate kinds: route → `api`, exported function or method → `requirement`, test → `test-spec`, and guard → `rule`. Python routes, entities and workflows wait for v2. They need more than a lexical parser to be useful. *Not yet implemented:* the code and spec cover the first three kinds only. Guard `rule` candidates need the spec, data model and tasks updated first.
+4. **Owner, 2026-12-16**: Confidence is 0.5 for routes and tests, 0.4 for functions, 0.3 for Python functions (data model §5). All stay below imported items (0.6, spec 017 plan decision 4).
+5. **Owner, 2026-12-16**: Candidates are created by the system actor `speccraft`, not the caller. The caller is the audit actor. This keeps "who wrote it" honest: the tool did, a person ran it.
 6. **Open**: No new item field. A candidate is recognised by `source: "reverse-engineered"` and its link or `codeRefs`. Specs 008 and 010 stay unchanged.
-7. **Open**: Rejected candidates block the same key forever (`rejected-before`). A person can still create the item by hand.
+7. **Owner, 2026-12-16**: a rejected candidate blocks the same key (`rejected-before`) only until the code behind it changes. If the evidence file's hash differs from the one recorded at rejection, `reverse` may propose the candidate again. A person can still create the item by hand. *Not yet implemented:* the code blocks the key forever. Recording the hash at rejection needs the spec, data model and tasks updated first.
 8. **Open**: The scan reads the whole repository and filters facts by `paths`. Spec 016 adds scan options and a cache; until then this keeps the code graph complete for link checks.
 9. **Open**: A `describe` block that contains other tests is not a candidate (`container`). Only the inner tests are.
 10. **Open**: Scenario text comes from `// Given`, `// When`, `// Then` comments inside the test. Without them, a fixed fallback marks the scenario as not stated, so a reviewer sees it needs work.
 11. **Open**: `reconstructCandidates` and `/api/reconstruct` stay until spec 011 removes them. This spec does not change them.
 12. **Open**: MCP does not expose `reverse` (011 MCP contract line 88, the list of tools kept off MCP). The CLI and `POST /api/reverse` do. The HTTP body now takes `kinds` too (011 HTTP contract updated 2026-11-27).
+13. **Owner, 2026-12-16**: evidence that `reverse` captures keeps the 009 contract §8 behaviour. Its source, status and author come from the actor who runs the command, so a human run gives `source: human`, `status: approved` evidence. Spec review (012) does the same. Only the candidate items and links are attributed to the system actor `speccraft` (decision 5).
 
 ## Module contracts
 

@@ -68,3 +68,69 @@ test("gives repeated Python declarations stable, line-qualified identities", () 
   assert.deepEqual(second.symbols.map((symbol) => symbol.id), first.symbols.map((symbol) => symbol.id));
   assert.deepEqual(first.symbols.map((symbol) => symbol.line), [1, 4, 5, 8]);
 });
+
+// ---------- spec 013 T001-T003: endLine, route tables, handler ----------
+
+const parseJs = (content, path = "src/a.js") => createDefaultParserRegistry().parse({ path, language: "javascript", content });
+const parsePy = (content, path = "src/a.py") => createDefaultParserRegistry().parse({ path, language: "python", content });
+
+test("symbol endLine", () => {
+  const symbol = parseJs("export function a() {\n  return 1;\n}").symbols.find(({ name }) => name === "a");
+  assert.equal(symbol.line, 1);
+  assert.equal(symbol.endLine, 3);
+});
+
+test("test endLine", () => {
+  const [entry] = parseJs('test("x", () => {\n  ok();\n});').tests;
+  assert.equal(entry.name, "x");
+  assert.equal(entry.line, 1);
+  assert.equal(entry.endLine, 3);
+});
+
+test("call route keeps id", () => {
+  const [route] = parseJs('app.post("/a", h)').routes;
+  assert.equal(route.id, "src/a.js#POST /a");
+  assert.equal(route.handler, null);
+  assert.equal(route.endLine, 1);
+});
+
+test("python endLine by indent", () => {
+  const symbols = parsePy("def a():\n    x = 1\n\n    return x\n\ndef b():\n    pass\n").symbols;
+  assert.deepEqual(symbols.map(({ name, line, endLine }) => [name, line, endLine]), [["a", 1, 4], ["b", 6, 7]]);
+});
+
+test("python method endLine", () => {
+  const symbols = parsePy("class K:\n    def one(self):\n        return 1\n\n    def two(self):\n        return 2\n").symbols;
+  assert.deepEqual(symbols.map(({ name, line, endLine }) => [name, line, endLine]), [["K", 1, 6], ["one", 2, 3], ["two", 5, 6]]);
+});
+
+test("route table entry", () => {
+  const routes = parseJs('export const routes = [\n  { method: "post", path: "/m/:id", handler: closeIt },\n];').routes;
+  assert.equal(routes.length, 1);
+  assert.deepEqual(
+    { id: routes[0].id, method: routes[0].method, handler: routes[0].handler, line: routes[0].line },
+    { id: "src/a.js#POST /m/:id", method: "POST", handler: "closeIt", line: 2 }
+  );
+});
+
+test("table without string path", () => {
+  assert.deepEqual(parseJs('const r = [{ method: "GET", path: base + "/x" }];').routes, []);
+});
+
+test("table with unknown verb", () => {
+  assert.deepEqual(parseJs('const r = [{ method: "FETCH", path: "/x" }];').routes, []);
+});
+
+test("handler not identifier", () => {
+  const [route] = parseJs('const r = [{ method: "GET", path: "/x", handler: () => 1 }];').routes;
+  assert.equal(route.handler, null);
+});
+
+test("fixture routes file", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const content = await readFile(new URL("./fixtures/membership-app/src/routes.js", import.meta.url), "utf8");
+  const routes = parseJs(content, "src/routes.js").routes;
+  assert.deepEqual(routes.map(({ line, handler }) => [line, handler]), [
+    [5, "closeMembership"], [6, "reopenMembership"], [7, "createTransaction"]
+  ]);
+});
