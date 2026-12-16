@@ -68,3 +68,12 @@ test("removed file inside root passes without mustExist", async () => {
   const result = await resolveInsideRoot(dir, "a/gone/removed.js");
   assert.equal(result.relative, "a/gone/removed.js");
 });
+
+// Spec 015 T001: context reads code excerpts through the guard.
+test("code excerpt path with ../ is rejected with PATH_OUTSIDE_ROOT", async () => {
+  await assert.rejects(resolveInsideRoot(dir, "src/../../outside.js", { mustExist: true }), { code: "PATH_OUTSIDE_ROOT" });
+});
+
+test("missing excerpt file with mustExist gives NOT_FOUND", async () => {
+  await assert.rejects(resolveInsideRoot(dir, "a/missing.js", { mustExist: true }), { code: "NOT_FOUND" });
+});

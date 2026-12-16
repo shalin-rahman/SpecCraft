@@ -10,11 +10,31 @@ import {
 
 test("counts checked and open tasks and ignores other lines", () => {
   const text = "# Tasks\n- [x] T001 done\n  - [X] T002 nested done\n- [ ] T003 open\n- plain bullet\r\n- [ ] T004 open";
-  assert.deepEqual(countTasks(text), { done: 2, total: 4 });
+  assert.deepEqual(countTasks(text), { done: 2, total: 4, deferred: 0 });
 });
 
 test("counts nothing in an empty file", () => {
-  assert.deepEqual(countTasks(""), { done: 0, total: 0 });
+  assert.deepEqual(countTasks(""), { done: 0, total: 0, deferred: 0 });
+});
+
+test("counts open tasks deferred to a later spec separately", () => {
+  const text = "- [x] T001 done\n- [ ] T002 open\n- [ ] T003 MCP tool. **Deferred to spec 011 (D-34).**\n- [x] T004 was deferred to spec 019, now done";
+  assert.deepEqual(countTasks(text), { done: 2, total: 4, deferred: 1 });
+});
+
+test("a spec whose open tasks are all deferred is done and unblocks dependents", () => {
+  assert.equal(workStatus({ done: 14, total: 16, deferred: 2 }, false), "Done, 2 deferred");
+  assert.equal(workStatus({ done: 13, total: 16, deferred: 2 }, false), "In progress");
+  const specs = [
+    { id: "014", dir: "014-a", group: "v1", name: "A", summary: "a", deps: [] },
+    { id: "015", dir: "015-b", group: "v1", name: "B", summary: "b", deps: ["014"] }
+  ];
+  const counts = new Map([["014", { done: 14, total: 16, deferred: 2 }], ["015", { done: 0, total: 3, deferred: 0 }]]);
+  const markdown = buildTracker(specs, counts, new Map(), "2026-12-16");
+  assert.match(markdown, /\| 14 \/ 16 \(2 deferred\) \| Done, 2 deferred \|/);
+  assert.match(markdown, /\| 0 \/ 3 \| Ready \|/);
+  assert.match(markdown, /Next up: \*\*015 B\*\*/);
+  assert.match(markdown, /\| v1 product \(008 to 019\) \| 1 of 2 \| 14 of 19 \| 74% \|/);
 });
 
 test("counts tasks per heading and skips tasks before the first heading", () => {

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `015-context-compiler`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented 2026-12-16, apart from the MCP tool (spec 011) and the relevance set and timing bench (spec 019). See [tasks.md](tasks.md).
 **Scope**: [product scope](../../docs/product-scope.md) capability 015; covers FR-016 of the Product Specification; proves AC-08.
 
 ## Summary

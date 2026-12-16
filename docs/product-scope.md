@@ -68,7 +68,7 @@ Each row is one Spec Kit folder. "FR" is the Product Specification functional re
 | [012](../specs/012-spec-review-findings/spec.md) | Spec review engine and findings | FR-003, FR-005, FR-006, FR-007, FR-008 | Done 2026-12-16 (`src/review-engine.js`, `src/findings.js`, `reviewSpec`/`listFindings`/`resolveFinding`, CLI `review`, `validate`, `findings`). Detection is word-based; precision against the 019 label sets is not measured yet. MCP and HTTP wiring waits for 011 |
 | [013](../specs/013-brownfield-candidates/spec.md) | Brownfield candidates with evidence | FR-011, FR-012 | Done 2026-12-16 (`src/evidence-provider.js`, `src/reverse-engineer.js`, `reverse` service method, CLI `reverse`). Route, exported-function, test and guard (`rule`) candidates, each with captured evidence; a rejection ends when the code behind it changes (amendment A1). Precision and recall against the 019 brownfield set and the 1k timing (SC-004) are not measured yet. HTTP wiring waits for 011 |
 | [014](../specs/014-spec-vs-code/spec.md) | Spec-vs-code comparison | FR-013, FR-014, FR-022 | Implemented 2026-12-16, pending owner confirmation of plan decisions 3 and 9 (`src/spec-graph.js`, `src/spec-vs-code.js`, `sync`/`verify` service methods, CLI `sync`, `verify`). Six classes and undocumented code from approved links, term matching, `contradicts` links, an inverted-guard pattern and evidence hashes; not semantic proof. Full scan each run (incremental is 016). Link precision and recall (SC-003) need the 019 label sets. MCP wiring waits for 011 |
-| [015](../specs/015-context-compiler/spec.md) | Token-budgeted context | FR-016 | Partial. Substring search with no budget |
+| [015](../specs/015-context-compiler/spec.md) | Token-budgeted context | FR-016 | Implemented 2026-12-16 (`src/context-compiler.js`, `src/token-estimate.js`, `buildContext`, CLI `context`). Approved links only, fixed weights, 10% margin, deterministic manifest. `/api/context` keeps the substring search until 011; the MCP tool waits for 011; the relevance set and timing bench wait for 019 |
 | [016](../specs/016-impact-incremental-sync/spec.md) | Impact analysis and incremental sync | FR-014, FR-015 | Implemented 2026-12-16 (`src/scan-cache.js`, `src/impact.js`, `impact`/`trace` service methods, CLI `impact`). Incremental sync through `.spec/.cache/scan.json`; impact over approved and proposed links plus parser edges, depth 4. MCP tools wait for 011; the labelled set, recall/precision and timing bench wait for 019 |
 | [017](../specs/017-speckit-agent-interop/spec.md) | Spec Kit import/export, agent instruction files | FR-018, FR-019 | Not started |
 | [018](../specs/018-web-review-ui/spec.md) | Local web review UI | FR-002, FR-020 | Not started. `index.html` is a marketing page with a demo |
@@ -272,7 +272,7 @@ All interfaces use the same codes. HTTP and MCP bodies are `{ "error": { "code",
 | `PAYLOAD_TOO_LARGE` | 413 | 2 | Body over the limit |
 | `EVIDENCE_REQUIRED` | 422 | 2 | Approve with no evidence |
 | `RATIONALE_REQUIRED` | 422 | 2 | Approve or reject with no rationale |
-| `BUDGET_TOO_SMALL` | 422 | 2 | Token budget cannot hold the target item alone |
+| `BUDGET_TOO_SMALL` | 422 | 2 | Token budget cannot hold the target item, its open conflicts and its constraints |
 | `RATE_LIMITED` | 429 | 1 | Sends a `Retry-After` header with the seconds until the window resets |
 | `STORE_CORRUPT` | 500 | 7 | Unparseable item or broken audit chain |
 | `PROVIDER_UNAVAILABLE` | 503 | 8 | LLM requested but no provider configured or all failed |

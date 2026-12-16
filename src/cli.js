@@ -490,6 +490,14 @@ export const COMMANDS = Object.freeze([
     run: ({ service, values, positionals: [id] }) => service.trace(id, defined({ depth: numberFlag(values, "depth") }))
   },
   {
+    path: ["context"], positionals: one("ID"), options: { budget: str, task: str, format: str }, format: "context",
+    summary: "Build a token-budgeted context package for an item (--format md|json, default md)",
+    run({ service, values, positionals: [target] }) {
+      if (values.format !== undefined && !["md", "json"].includes(values.format)) throw cliInvalid("format", "--format must be md or json");
+      return service.buildContext(defined({ target, budget: numberFlag(values, "budget"), task: values.task }));
+    }
+  },
+  {
     path: ["verify"], positionals: none, options: { "fail-on": str }, format: "verify",
     summary: "Compare requirements with the code without recording findings; exit 10 at --fail-on",
     run: ({ service, values }) => service.verify(defined({ failOn: values["fail-on"] })),
@@ -672,7 +680,7 @@ async function runCommand(rawArgv, io, out, err) {
 
   if (json) out(formatJson(value));
   else {
-    const printed = formatHuman(command.format, value, { dryRun, root });
+    const printed = formatHuman(command.format, value, { dryRun, root, format: values.format });
     const clean = (text) => (command.noRedact ? text : redactSecrets(text, { env: io.env }));
     out(clean(printed.stdout));
     err(clean(printed.stderr));

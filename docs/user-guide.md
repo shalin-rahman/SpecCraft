@@ -39,7 +39,7 @@ It checks that every file loads, that the audit hash chain is intact (it names t
 
 **Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. The HTTP adapter that checks these tokens is spec 011 and is not built yet.
 
-Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact` and `trace` are available. `context`, `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011, 015 and 017 and are not available yet.
+Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact`, `trace` and `context` are available. `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011 and 017 and are not available yet.
 
 ### Compare the spec with the code
 
@@ -140,6 +140,25 @@ code:test/membership.test.js  2  code  -  LINK-0001,LINK-0007
 
 Each row is the node, its number of steps, its type, the item's own status and the links on the path. The status is the item's, not the links': REQ-0004 is an approved item reached through LINK-0005, which is still proposed. `--json` prints each step with its link status. Without parsing, `trace` cannot tell a file from a symbol, so code nodes have type `code` and no status. `trace` writes nothing.
 
+### Build context for an agent
+
+`context` builds a package about one item for a coding agent, within a token budget:
+
+```powershell
+speccraft context REQ-0001 --budget 2000
+speccraft context REQ-0001 --budget 2000 --task "add an officer approval check" --format json
+```
+
+It starts at the item, follows approved links up to three steps, scores what it reaches and adds the best-scoring items until the budget is used. Three sections are always in: the item itself, its open conflicts (proposed or approved `contradicts` links, and open contradiction findings) and the approved rules it is `governed-by`, `constrained-by` or `requires`. On the test fixture, REQ-0001 at 2000 tokens gives the requirement, the conflict with REQ-0004, RULE-0001, WF-0001, API-0001, the `closeMembership` function and the test file, about 690 tokens.
+
+- **Budget.** Tokens are estimated as characters divided by four. The package stays under 90% of `--budget` to leave room for estimate error. Without `--budget` it uses `settings.defaultBudget` in `.spec/project.json` (4000). If the item, its conflicts and its rules alone do not fit, the command fails with `BUDGET_TOO_SMALL` and gives `minimumBudget`; at `--budget 200` REQ-0001 needs 366.
+- **What was left out.** `--format json` prints the manifest: `included` with each item's section, score and token count, and `dropped` with `over-budget` or `below-min-score` for everything reached but not included. At `--budget 400`, WF-0001, API-0001 and both code blocks are dropped as `over-budget`. A code block that does not fit may be kept as a one-line reference.
+- **Task.** `--task` raises the score of items whose title and statement share words with it. It never adds an item that no link reaches.
+- **Code.** Code comes only from links. An excerpt is at most 60 lines, passes through secret redaction and sits in a fenced block labelled as untrusted repository content. Only files the scanner reads are excerpted; a link to `.env`, a file outside the root or a missing file gives a reference line instead.
+- **Verification.** Item headings show `verified`, `stale` or `conflicted` when `.spec/.cache/verification.json` was computed from the current store. Run `speccraft verify` for that: `sync` records findings after it writes the cache, so its cache never matches, and the manifest then says `verification: "not-run"`.
+
+The same store and code give the same bytes, with no timestamps, so an agent pipeline can cache packages by hash. `context` writes nothing.
+
 ## Start the service
 
 Use Node.js 20 or newer. In a fresh checkout, install dependencies with `npm ci` and start the service in one PowerShell window:
@@ -181,7 +200,7 @@ Invoke-RestMethod http://127.0.0.1:8787/api/context -Method Post -ContentType "a
 Invoke-RestMethod http://127.0.0.1:8787/api/reconstruct -Method Post -ContentType "application/json" -Headers $headers -Body "{}"
 ```
 
-Reconstruction currently emits low-confidence candidates from extracted symbols. Context uses substring matching. Neither result confirms business intent. Drift compares file hashes and reports changed, added, or removed files; it does not determine semantic specification drift.
+Reconstruction currently emits low-confidence candidates from extracted symbols. `/api/context` still uses substring matching with no budget; spec 011 points it at the `context` compiler above. Neither result confirms business intent. Drift compares file hashes and reports changed, added, or removed files; it does not determine semantic specification drift.
 
 ## Submit a proposal
 

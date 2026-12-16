@@ -37,17 +37,21 @@ export const SPECS = [
 ];
 
 const CHECKBOX = /^\s*- \[([ xX])\]/;
+// An open task handed to a later spec under product-scope.md decision D-34, e.g. "**Deferred to spec 011 (D-34).**".
+const DEFERRED = /\bdeferred to spec \d{3}/i;
 
 export function countTasks(text) {
   let done = 0;
   let total = 0;
+  let deferred = 0;
   for (const line of text.split(/\r?\n/)) {
     const match = CHECKBOX.exec(line);
     if (!match) continue;
     total += 1;
     if (match[1] !== " ") done += 1;
+    else if (DEFERRED.test(line)) deferred += 1;
   }
-  return { done, total };
+  return { done, total, deferred };
 }
 
 export function countPhases(text) {
@@ -64,16 +68,18 @@ export function countPhases(text) {
     if (!match || !current) continue;
     current.total += 1;
     if (match[1] !== " ") current.done += 1;
+    else if (DEFERRED.test(line)) current.deferred = (current.deferred ?? 0) + 1;
   }
   return sections;
 }
 
+// Complete when every task is done or deferred to a later spec; deferred tasks do not block dependents.
 export function isComplete(counts) {
-  return counts.total > 0 && counts.done === counts.total;
+  return counts.total > 0 && counts.done + (counts.deferred ?? 0) === counts.total;
 }
 
 export function workStatus(counts, depsMet) {
-  if (isComplete(counts)) return "Done";
+  if (isComplete(counts)) return counts.deferred ? `Done, ${counts.deferred} deferred` : "Done";
   if (counts.done > 0) return "In progress";
   if (counts.total === 0) return "No tasks";
   return depsMet ? "Ready" : "Blocked";
@@ -100,6 +106,10 @@ export function reduceEdges(specs) {
 
 function percent(done, total) {
   return total === 0 ? 0 : Math.round((done / total) * 100);
+}
+
+function taskCell(counts) {
+  return `${counts.done} / ${counts.total}${counts.deferred ? ` (${counts.deferred} deferred)` : ""}`;
 }
 
 function specLink(spec, label) {
@@ -145,7 +155,7 @@ export function buildTracker(specs, countsById, phaseSectionsById, date) {
     "",
     "Build order comes from [product scope](product-scope.md) decision D-22, the agreed build order. Spec 019 runs alongside the others.",
     "",
-    "Status values: **Done**, **In progress**, **Ready** (all dependencies done), **Blocked** (waiting on a dependency).",
+    "Status values: **Done**, **Done, N deferred** (every other task is done; N tasks wait on a later spec under decision D-34 and count as not done in the totals), **In progress**, **Ready** (all dependencies done), **Blocked** (waiting on a dependency).",
     "",
     "| # | Spec | What it delivers | Depends on | Tasks | Status |",
     "|---|---|---|---|---|---|"
@@ -156,7 +166,7 @@ export function buildTracker(specs, countsById, phaseSectionsById, date) {
     const counts = countsById.get(spec.id);
     const order = spec.parallel ? "—" : String(++position);
     const deps = spec.phases ? "see phases below" : spec.deps.join(", ") || "none";
-    lines.push(`| ${order} | ${specLink(spec, spec.name)} | ${spec.summary} | ${deps} | ${counts.done} / ${counts.total} | ${statusOf(spec)} |`);
+    lines.push(`| ${order} | ${specLink(spec, spec.name)} | ${spec.summary} | ${deps} | ${taskCell(counts)} | ${statusOf(spec)} |`);
   }
 
   for (const spec of v1.filter((item) => item.phases)) {
@@ -191,7 +201,7 @@ export function buildTracker(specs, countsById, phaseSectionsById, date) {
     "",
     "## Updating this file",
     "",
-    "Run `npm run progress` after you tick tasks in a `tasks.md`, and commit the result with the task change. When you add a spec folder, add a row for it to `SPECS` in `scripts/progress-tracker.js`; the script warns about folders it does not know.",
+    "Run `npm run progress` after you tick tasks in a `tasks.md`, and commit the result with the task change. When you add a spec folder, add a row for it to `SPECS` in `scripts/progress-tracker.js`; the script warns about folders it does not know. When decision D-34 hands an open task to a later spec, leave it unticked and end its line with `**Deferred to spec NNN (D-34).**`; tick it when that spec does the work.",
     ""
   );
   return lines.join("\n");

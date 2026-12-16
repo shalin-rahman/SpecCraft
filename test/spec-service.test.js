@@ -627,8 +627,9 @@ describe("doctor", () => {
 describe("later methods", () => {
   test("later methods are stubs", async () => {
     const { human } = await setup();
-    await rejectsWith(human.buildContext({}), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 015"));
-    // Spec 016 replaced the impact and trace stubs; an empty call is now an input error.
+    await rejectsWith(human.exportSpeckit({}), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 017"));
+    // Specs 015 and 016 replaced the buildContext, impact and trace stubs; an empty call is now an input error.
+    await rejectsWith(human.buildContext({}), "VALIDATION_FAILED");
     await rejectsWith(human.impact(), "VALIDATION_FAILED");
   });
 });

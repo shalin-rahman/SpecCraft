@@ -119,8 +119,8 @@ Spec 014 tasks T001 (fixture extension) adds LINK-0006, `REQ-0003 contradicts co
 
 ## Phase 5: Wiring and close
 
-- [ ] T010 If spec 011 is built, make `POST /api/reverse` pass `{ paths, kinds }` (011 HTTP contract, the `/api/reverse` row). Check: `npm test` for `test/http-*.test.js` passes. *Not done 2026-12-16: 011 is not built; `src/platform-http.js` has no `/api/reverse`.*
-- [ ] T011 Time `reverse({})` on the spec 019 1k generated fixture when it exists. Check: under 10 seconds (SC-004). If 019 is not built yet, record this in [checklists/requirements.md](checklists/requirements.md) as still open. *Open 2026-12-16: the 019 fixture now exists (019 T012). On a Windows 10 dev machine the 1k first run took 62.4 s (dry run 35.3 s, second run 3.8 s, 3,175 candidates). Not yet run on the CI runner.*
+- [ ] T010 If spec 011 is built, make `POST /api/reverse` pass `{ paths, kinds }` (011 HTTP contract, the `/api/reverse` row). Check: `npm test` for `test/http-*.test.js` passes. *Not done 2026-12-16: 011 is not built; `src/platform-http.js` has no `/api/reverse`.* **Deferred to spec 011 (D-34).**
+- [ ] T011 Time `reverse({})` on the spec 019 1k generated fixture when it exists. Check: under 10 seconds (SC-004). If 019 is not built yet, record this in [checklists/requirements.md](checklists/requirements.md) as still open. *Open 2026-12-16: the 019 fixture now exists (019 T012). On a Windows 10 dev machine the 1k first run took 62.4 s (dry run 35.3 s, second run 3.8 s, 3,175 candidates). Not yet run on the CI runner.* **Deferred to spec 019 (D-34).**
 - [x] T012 Run `npm test`; all tests pass. Run `git diff --check`.
 - [x] T013 Tick [checklists/requirements.md](checklists/requirements.md) and set this spec's status to "Implemented, <date>".
 

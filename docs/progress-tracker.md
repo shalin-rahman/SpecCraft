@@ -7,16 +7,16 @@ Generated on 2026-12-16 by `npm run progress` from the checkboxes in each `specs
 | Scope | Specs done | Tasks done | Progress |
 |---|---|---|---|
 | Hardening (001 to 007) | 7 of 7 | 63 of 63 | 100% |
-| v1 product (008 to 019) | 4 of 12 | 114 of 239 | 48% |
-| All specs | 11 of 19 | 177 of 302 | 59% |
+| v1 product (008 to 019) | 8 of 12 | 125 of 239 | 52% |
+| All specs | 15 of 19 | 188 of 302 | 62% |
 
-No v1 spec is ready to start. Finish the ones in progress first.
+Next up: **011 MCP and HTTP adapters**. Its dependencies are done.
 
 ## v1 specs in build order
 
 Build order comes from [product scope](product-scope.md) decision D-22, the agreed build order. Spec 019 runs alongside the others.
 
-Status values: **Done**, **In progress**, **Ready** (all dependencies done), **Blocked** (waiting on a dependency).
+Status values: **Done**, **Done, N deferred** (every other task is done; N tasks wait on a later spec under decision D-34 and count as not done in the totals), **In progress**, **Ready** (all dependencies done), **Blocked** (waiting on a dependency).
 
 | # | Spec | What it delivers | Depends on | Tasks | Status |
 |---|---|---|---|---|---|
@@ -24,11 +24,11 @@ Status values: **Done**, **In progress**, **Ready** (all dependencies done), **B
 | 2 | [009 Item lifecycle](../specs/009-item-lifecycle/tasks.md) | `src/spec-service.js`: lifecycle, actor rules, agent permissions, change sets, reviews, evidence capture, `dryRun`, `idempotencyKey` | 008 | 16 / 16 | Done |
 | 3 | [010 CLI](../specs/010-cli/tasks.md) | `speccraft` command, actor resolution, exit codes, HTTP actor tokens | 008, 009 | 18 / 18 | Done |
 | 4 | [012 Review findings](../specs/012-spec-review-findings/tasks.md) | Deterministic review engine; `FIND` items with fingerprints that reopen or close on repeat runs | 008, 009 | 17 / 17 | Done |
-| 5 | [013 Brownfield candidates](../specs/013-brownfield-candidates/tasks.md) | `reverse` creates candidates with evidence; skips covered code and rejected items; reruns write nothing | 008, 009, 010 | 18 / 20 | In progress |
-| 6 | [014 Spec vs code](../specs/014-spec-vs-code/tasks.md) | `verify` and `sync`; `buildSpecGraph`; requirement-to-code and requirement-to-test links | 008, 009, 012, 013 | 14 / 16 | In progress |
-| 7 | [016 Impact and incremental sync](../specs/016-impact-incremental-sync/tasks.md) | Impact and trace over items and links; scan cache for incremental sync | 009, 014 | 14 / 16 | In progress |
-| 8 | [015 Context compiler](../specs/015-context-compiler/tasks.md) | Token-budgeted context package with redaction; replaces the substring search for CLI and MCP | 008, 009, 010, 014, 016 | 0 / 13 | Blocked |
-| 9 | [011 MCP and HTTP adapters](../specs/011-mcp-http-adapters/tasks.md) | MCP server on stdio and rebuilt HTTP API; both call only the service | 008, 009, 012, 013, 014, 015, 016 | 0 / 58 | Blocked |
+| 5 | [013 Brownfield candidates](../specs/013-brownfield-candidates/tasks.md) | `reverse` creates candidates with evidence; skips covered code and rejected items; reruns write nothing | 008, 009, 010 | 18 / 20 (2 deferred) | Done, 2 deferred |
+| 6 | [014 Spec vs code](../specs/014-spec-vs-code/tasks.md) | `verify` and `sync`; `buildSpecGraph`; requirement-to-code and requirement-to-test links | 008, 009, 012, 013 | 14 / 16 (2 deferred) | Done, 2 deferred |
+| 7 | [016 Impact and incremental sync](../specs/016-impact-incremental-sync/tasks.md) | Impact and trace over items and links; scan cache for incremental sync | 009, 014 | 14 / 16 (2 deferred) | Done, 2 deferred |
+| 8 | [015 Context compiler](../specs/015-context-compiler/tasks.md) | Token-budgeted context package with redaction; replaces the substring search for CLI and MCP | 008, 009, 010, 014, 016 | 11 / 13 (2 deferred) | Done, 2 deferred |
+| 9 | [011 MCP and HTTP adapters](../specs/011-mcp-http-adapters/tasks.md) | MCP server on stdio and rebuilt HTTP API; both call only the service | 008, 009, 012, 013, 014, 015, 016 | 0 / 58 | Ready |
 | 10 | [017 Spec Kit interop](../specs/017-speckit-agent-interop/tasks.md) | `export --target speckit`, import, and agent instruction files; no Spec Kit install needed | 008, 009, 010, 011 | 0 / 14 | Blocked |
 | 11 | [018 Web review UI](../specs/018-web-review-ui/tasks.md) | Review queue at `/ui/`: approve or reject with rationale, impact and context views | 011, 012, 015, 016 | 0 / 17 | Blocked |
 | — | [019 Release and quality gates](../specs/019-release-quality-gates/tasks.md) | `npx speccraft` package, CI, benchmarks, quality scoring, release docs | see phases below | 5 / 22 | In progress |
@@ -78,4 +78,4 @@ The graph leaves out a link when a longer path already covers it. The table abov
 
 ## Updating this file
 
-Run `npm run progress` after you tick tasks in a `tasks.md`, and commit the result with the task change. When you add a spec folder, add a row for it to `SPECS` in `scripts/progress-tracker.js`; the script warns about folders it does not know.
+Run `npm run progress` after you tick tasks in a `tasks.md`, and commit the result with the task change. When you add a spec folder, add a row for it to `SPECS` in `scripts/progress-tracker.js`; the script warns about folders it does not know. When decision D-34 hands an open task to a later spec, leave it unticked and end its line with `**Deferred to spec NNN (D-34).**`; tick it when that spec does the work.

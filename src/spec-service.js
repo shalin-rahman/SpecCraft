@@ -12,6 +12,8 @@ import {
   TRACE_DEFAULT_DEPTH, TRACE_MAX_DEPTH, createImpactContext, impactFromItem, impactFromPaths, trace as traceFrom
 } from "./impact.js";
 import { createDefaultParserRegistry } from "./parser-adapter.js";
+import { isTestFile } from "./code-graph.js";
+import { MAX_BUDGET, MIN_BUDGET, compileContextPackage } from "./context-compiler.js";
 import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
 import { resolveInsideRoot } from "./path-guard.js";
 import { createProviderRouter } from "./provider-router.js";
@@ -70,7 +72,6 @@ const SYNC_PATH_LIMIT = 100;
 
 // Methods owned by later specs (contract §9). The owner spec replaces each stub.
 const LATER_METHODS = Object.freeze({
-  buildContext: "spec 015",
   exportSpeckit: "spec 017",
   generateAgentFiles: "spec 017",
   importSpeckit: "spec 017"
@@ -1875,6 +1876,71 @@ export function createSpecService({
     return traceFrom(ctx, id, { depth });
   }
 
+  // ---------- context (spec 015, data-model.md) ----------
+  // Read-only: reads the store, the verification cache and the scan cache, and writes nothing.
+
+  const CONTEXT_TASK_LIMIT = 2000;
+
+  // Line range, kind and test-ness of each code ref, from the code graph (tasks.md A1).
+  function codeInfoIndex(codeGraph) {
+    const index = new Map();
+    for (const node of codeGraph?.nodes ?? []) {
+      const ref = `${CODE_PREFIX}${node.id}`;
+      if (node.type === "file") index.set(ref, { kind: "file", path: node.id, line: null, endLine: null, test: isTestFile(node.id) });
+      else if (node.type === "symbol") index.set(ref, { kind: node.kind ?? "symbol", path: node.file, line: node.line ?? null, endLine: node.endLine ?? node.line ?? null, test: false });
+      else if (node.type === "test") index.set(ref, { kind: "test", path: node.file, line: node.line ?? null, endLine: node.endLine ?? node.line ?? null, test: true });
+      else if (node.type === "api") index.set(ref, { kind: "route", path: node.file, line: node.line ?? null, endLine: node.endLine ?? node.line ?? null, test: false });
+    }
+    return index;
+  }
+
+  async function buildContext(input = {}) {
+    if (!isObject(input)) throw invalid("input", "type", "must be an object with target, budget and task");
+    const { target, budget, task = null } = input;
+    if (typeof target !== "string" || !isItemId(target)) throw invalid("target", "pattern", "must be an item ID");
+    if (budget !== undefined && (!Number.isInteger(budget) || budget < MIN_BUDGET || budget > MAX_BUDGET)) {
+      throw invalid("budget", "range", `must be an integer from ${MIN_BUDGET} to ${MAX_BUDGET}`);
+    }
+    if (task !== null && (typeof task !== "string" || task.trim() === "" || task.length > CONTEXT_TASK_LIMIT)) {
+      throw invalid("task", "type", `must be a non-empty string of at most ${CONTEXT_TASK_LIMIT} characters`);
+    }
+    await requireRead();
+    const project = await store.readProject();
+    const items = await store.listItems();
+    if (!items.some((item) => item.id === target)) throw new SpecError("NOT_FOUND", `No item ${target}`, { id: target });
+    const links = await store.listLinks();
+    const storeRevision = await store.revision();
+    // Verification states only when the cache was computed from this store (tasks.md A4).
+    const cached = await store.readCache(VERIFICATION_CACHE).catch(() => null);
+    const fresh = cached && cached.storeRevision === storeRevision && isObject(cached.verificationState);
+    const code = await codeFacts(project);
+    const scanned = new Set((code.facts.scan?.files ?? []).map((file) => file.path));
+    const infoByRef = codeInfoIndex(code.facts.codeGraph);
+    // Excerpts only from scanned source files, through the path guard (FR-007, tasks.md A2).
+    const readGuarded = async (path) => {
+      if (!scanned.has(path)) return null;
+      try {
+        await resolveInsideRoot(root, path, { mustExist: true });
+      } catch {
+        return null;
+      }
+      return code.readText(path);
+    };
+    return compileContextPackage({
+      target,
+      task: task === null ? null : task.trim(),
+      budget: budget ?? project.settings?.defaultBudget ?? 4000,
+      items,
+      links,
+      findings: items.filter((item) => item.type === "finding"),
+      verificationState: fresh ? cached.verificationState : null,
+      verification: fresh ? "cached" : "not-run",
+      codeInfo: (ref) => infoByRef.get(ref) ?? null,
+      readGuarded,
+      revisions: { storeRevision, codeRevision: prefixedRevision(code.facts.scan?.revision) }
+    });
+  }
+
   // ---------- doctor (contract §3) ----------
 
   async function scanStoreFiles() {
@@ -2063,6 +2129,7 @@ export function createSpecService({
     verify,
     impact,
     trace: traceItem,
+    buildContext,
     ...stubs
   };
   Object.defineProperty(service, "actor", { value: who, enumerable: true });

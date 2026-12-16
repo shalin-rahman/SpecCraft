@@ -41,12 +41,14 @@ Add `src/context-compiler.js` (traverse, score, select, render) and `src/token-e
 // src/context-compiler.js
 export function scoreReached(reached, { task }) // → [{ id, kind, score, path }]
 export function collectConflicts({ target, links, findings, itemsById }) // → [{ id, link | finding }]
-export function collectConstraints(graph, target) // → [{ id, link }]
-export function renderItem(item, extra) // → string
-export async function renderCode(codeRef, { root, readGuarded, maxLines = 60 }) // → { text, excerpt: boolean }
-export function selectWithinBudget({ mandatory, ranked, usableBudget }) // → { included, dropped, tokens }
-export async function compileContextPackage({ target, task, budget, items, links, findings, verification, root, revisions })
-// → Manifest
+export function collectConstraints({ target, links, itemsById }) // → [{ id, link }]
+export function renderItem(item, { verificationState, path, note }) // → string
+export async function renderCode(codeRef, { info, readGuarded, maxLines = 60, path }) // → { text, excerpt, available, info }
+export function renderCodeReference(codeRef, { info, unavailable, path }) // → string
+export function selectWithinBudget({ header, mandatory, ranked, budget, usableBudget }) // → { included, dropped, chars }
+export async function compileContextPackage({ target, task, budget, items, links, findings, verificationState, verification,
+  codeInfo, readGuarded, revisions }) // → Manifest
+// codeInfo(ref) → { kind, path, line, endLine, test } | null; readGuarded(path) → string | null (implemented 2026-12-16)
 
 // src/spec-service.js
 async buildContext({ target, task = null, budget }) // → Manifest

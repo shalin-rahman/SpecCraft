@@ -192,6 +192,8 @@ function traceRows(result) {
 const FORMATS = {
   impact: (value) => lines(impactRows(value)),
   trace: (value) => lines(traceRows(value)),
+  // Spec 015: `--format md` (default) prints the package text only; `--format json` the whole manifest.
+  context: (value, { format } = {}) => (format === "json" ? stableStringify(value) : `${value.rendered}\n`),
   sync: (value, options) => lines(comparisonRows(value.result, options)),
   verify: (value) => lines([...comparisonRows(value.report), `worst ${value.worst}, fail-on ${value.failOn}: ${value.failed ? "failed" : "passed"}`]),
   review: (value, options) => lines(reviewRows(value, options)),
