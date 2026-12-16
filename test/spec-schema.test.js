@@ -158,3 +158,19 @@ test("project schemaVersion", () => {
   const fields = failures(() => validateProject({ ...fixture("project.json"), schemaVersion: 2 }));
   hasFailure(fields, "schemaVersion", "enum");
 });
+
+const finding = (extra = {}) => ({
+  id: "FIND-0001", type: "finding", title: "ambiguity: Vague term", statement: "Vague term 'quickly' has no measurable limit.",
+  status: "proposed", source: "inferred", confidence: 0.6, version: 1,
+  createdAt: T, updatedAt: T, createdBy: owner, updatedBy: owner,
+  category: "ambiguity", severity: "medium", targets: ["doc:docs/requirements.md#REQ-130"], detector: "review.vague-term",
+  state: "open", resolution: null, resolutionRationale: null, fingerprint: `sha256:${"b".repeat(64)}`, ...extra
+});
+
+test("finding accepts doc target", () => {
+  assert.ok(validateItem(finding()));
+});
+
+test("finding rejects bad target", () => {
+  hasFailure(failures(() => validateItem(finding({ targets: ["docs/requirements.md"] }))), "targets[0]", "pattern");
+});

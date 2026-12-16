@@ -64,7 +64,9 @@ export function createProviderRouter(configInput, options = {}) {
           }
         }
       }
-      throw new Error(`All configured providers failed: ${failures.map((item) => item.providerId).join(", ")}`);
+      const error = new Error(`All configured providers failed: ${failures.map((item) => item.providerId).join(", ")}`);
+      error.failures = failures;
+      throw error;
     }
   };
 }

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `012-spec-review-findings`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16
 **Scope**: [product scope](../../docs/product-scope.md) §4 (feature table row 012), §6.8 (error codes), §8 (quality targets), §9 (LLM output rules)
 **Covers**: FR-003 (questions for gaps, through findings), FR-005 (conflict detection), FR-006 (completeness), FR-007 (spec review), FR-008 (quality scores per dimension); acceptance criterion AC-05
 **Depends on**: [spec 008](../008-spec-store/spec.md) (store, finding schema §3.12), [spec 009](../009-item-lifecycle/spec.md) (service, permissions, evidence capture)

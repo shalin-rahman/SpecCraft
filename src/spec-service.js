@@ -5,9 +5,14 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { can, loadAgents, requirePermission } from "./agent-permissions.js";
+import { FINDINGS_INDEX, recordFindings } from "./findings.js";
 import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
 import { resolveInsideRoot } from "./path-guard.js";
+import { createProviderRouter } from "./provider-router.js";
 import { redactSecrets } from "./redaction.js";
+import {
+  CATEGORIES, DETECTORS, REVIEWED_TYPES, SEVERITIES, itemText, parseRequirementDoc, runDetectors, scoreTargets
+} from "./review-engine.js";
 import { SpecError } from "./spec-errors.js";
 import {
   ACTOR_KINDS, CHANGESET_STATUSES, ITEM_TYPES, PREFIXES, SOURCES, compareIds, formatId, parseId,
@@ -30,6 +35,11 @@ const EVIDENCE_KINDS = ["code", "test", "doc", "human-note", "llm"];
 const ITEM_REVIEW_VERDICTS = ["approve", "request-changes", "comment"];
 const CHANGESET_REVIEW_VERDICTS = ["approve", "request-changes", "reject", "comment"];
 const HIDDEN_FROM_SEARCH = ["deprecated", "rejected"];
+const RESOLUTIONS = ["fixed", "accepted-risk", "false-positive"];
+const FINDING_LIST_STATES = ["open", "resolved", "all"];
+const LLM_CATEGORIES = ["ambiguity", "incompleteness", "contradiction", "duplicate"];
+const LLM_TARGET_LIMIT = 50;
+const LLM_PER_TARGET = 5;
 
 // Fields the caller may not set on createItem; the service owns them.
 const CREATE_READ_ONLY = ["id", "status", "version", "createdAt", "createdBy", "updatedAt", "updatedBy", "history", "reviews"];
@@ -42,9 +52,6 @@ const EVIDENCE_READ_ONLY = ["kind", "locator", "excerpt", "contentHash", "captur
 
 // Methods owned by later specs (contract §9). The owner spec replaces each stub.
 const LATER_METHODS = Object.freeze({
-  reviewSpec: "spec 012",
-  listFindings: "spec 012",
-  resolveFinding: "spec 012",
   reverse: "spec 013",
   sync: "spec 014",
   verify: "spec 014",
@@ -134,7 +141,6 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
   const store = createSpecStore({ root, clock });
   const who = checkActor(actor);
   const isHuman = who.kind === "human";
-  void fetchImpl; // Passed to the provider router by reviewSpec --llm (spec 012).
 
   // ---------- permissions ----------
 
@@ -366,6 +372,8 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
         projectChanged = true;
         return formatId(prefix, working.counters[prefix]);
       },
+      actor: who,
+      store,
       projectChanged: () => projectChanged,
       captureEvidence: (input) => captureEvidence(ctx, input)
     };
@@ -408,6 +416,13 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
       }
       if (ctx.projectChanged()) await store.writeProject(ctx.project);
       for (const entry of files) await writeFileEntry(entry);
+      for (const entry of outcome.cache ?? []) {
+        try {
+          await store.writeCache(entry.name, entry.value);
+        } catch {
+          // Cache files are rebuilt when missing or unreadable.
+        }
+      }
       let auditRecord = null;
       if (outcome.audit) {
         auditRecord = await store.appendAudit({
@@ -1133,6 +1148,298 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     });
   }
 
+  // ---------- review and findings (spec 012, data-model.md §4-§10) ----------
+
+  const severityRank = (severity) => SEVERITIES.indexOf(severity);
+  const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+  function checkStringList(value, path, max) {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw invalid(path, "type", "must be an array of strings");
+    if (value.length > max) throw invalid(path, "max", `must have at most ${max} entries`);
+    for (const [index, entry] of value.entries()) {
+      if (typeof entry !== "string" || entry.length === 0) throw invalid(`${path}[${index}]`, "type", "must be a non-empty string");
+    }
+    return value;
+  }
+
+  function findingSummary(item) {
+    return {
+      id: item.id, category: item.category, severity: item.severity, targets: item.targets, detector: item.detector,
+      title: item.title, statement: item.statement, suggestedFix: item.suggestedFix, evidence: item.evidence, state: item.state
+    };
+  }
+
+  async function readRequirementDoc(ctx, path) {
+    const { absolute, relative } = await resolveInsideRoot(root, path, { mustExist: true });
+    const info = await stat(absolute);
+    if (!info.isFile()) throw invalid("paths", "type", `${relative} is not a file`);
+    const limit = ctx.project.settings?.scan?.maxFileBytes ?? 512000;
+    if (info.size > limit) throw new SpecError("PAYLOAD_TOO_LARGE", `${relative} is larger than ${limit} bytes`, { path: relative, size: info.size, limit });
+    return { path: relative, ...parseRequirementDoc(await readFile(absolute, "utf8"), relative) };
+  }
+
+  function llmReplyElements(data) {
+    const text = data?.message?.content ?? data?.output ?? data?.text;
+    if (typeof text !== "string") return null;
+    const start = text.indexOf("[");
+    const end = text.lastIndexOf("]");
+    if (start < 0 || end < start) return null;
+    try {
+      const value = JSON.parse(text.slice(start, end + 1));
+      return Array.isArray(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const validLlmElement = (element) => isObject(element) && LLM_CATEGORIES.includes(element.category) &&
+    SEVERITIES.includes(element.severity) && typeof element.message === "string" && element.message.trim() !== "" &&
+    typeof element.suggestedFix === "string" && element.suggestedFix.trim() !== "";
+
+  // One `llm` evidence record per finding; reuses a stored one with the same title and excerpt.
+  async function llmEvidence(ctx, target, message, files) {
+    const excerpt = redactSecrets(message).slice(0, EXCERPT_LIMIT);
+    const title = `LLM review of ${target}`.slice(0, 200);
+    const pending = files.find((entry) => entry.value.type === "evidence" && entry.value.kind === "llm" &&
+      entry.value.title === title && entry.value.excerpt === excerpt);
+    if (pending) return pending.value.id;
+    const stored = (await store.listItems({ type: "evidence" })).find((item) =>
+      item.kind === "llm" && item.status !== "rejected" && item.title === title && item.excerpt === excerpt);
+    if (stored) return stored.id;
+    const item = validateItem({ ...evidenceRecord(ctx, { id: ctx.nextId("EVD"), kind: "llm", locator: {}, excerpt }), title });
+    files.push({ kind: "item", value: item, expectedVersion: 0, action: "create" });
+    return item.id;
+  }
+
+  // Data model §8. Throws PROVIDER_UNAVAILABLE before any write when no provider is usable.
+  async function llmPass(ctx, subjects, diagnostics, files) {
+    let router;
+    try {
+      router = createProviderRouter(ctx.project.settings?.llm, fetchImpl ? { fetchImpl } : {});
+    } catch {
+      throw new SpecError("PROVIDER_UNAVAILABLE", "No usable LLM provider in project settings.llm", { reason: "not-configured" });
+    }
+    const sorted = [...subjects].sort((a, b) => compareText(a.target, b.target));
+    if (sorted.length > LLM_TARGET_LIMIT) {
+      diagnostics.push({ code: "llm-target-limit", limit: LLM_TARGET_LIMIT, message: `Only the first ${LLM_TARGET_LIMIT} targets were sent` });
+    }
+    const drafts = [];
+    const failures = [];
+    let provider = null;
+    for (const [position, subject] of sorted.slice(0, LLM_TARGET_LIMIT).entries()) {
+      const prompt = [
+        "You review software requirements. Return only a JSON array.",
+        'Each element: {"category": "ambiguity"|"incompleteness"|"contradiction"|"duplicate",',
+        '"severity": "info"|"low"|"medium", "message": string, "suggestedFix": string}.',
+        "Return [] if there is no problem.",
+        `Requirement ${subject.target}:`,
+        redactSecrets(subject.text)
+      ].join("\n");
+      let reply;
+      try {
+        reply = await router.complete({ prompt, maxTokens: 800 });
+      } catch (error) {
+        const failed = Array.isArray(error?.failures) ? error.failures : [{ reason: "Provider failed" }];
+        if (position === 0) throw new SpecError("PROVIDER_UNAVAILABLE", "Every configured LLM provider failed", { failures: failed });
+        failures.push(...failed);
+        diagnostics.push({ code: "llm-target-failed", target: subject.target, message: "Every provider failed for this target" });
+        continue;
+      }
+      provider ??= { providerId: reply.providerId, model: reply.model };
+      failures.push(...(reply.failures ?? []));
+      const elements = llmReplyElements(reply.result);
+      if (!elements) {
+        diagnostics.push({ code: "llm-invalid-output", target: subject.target, message: "The reply has no JSON array" });
+        continue;
+      }
+      let kept = 0;
+      for (const [index, element] of elements.entries()) {
+        if (!validLlmElement(element)) {
+          diagnostics.push({ code: "llm-invalid-output", target: subject.target, index, message: "Element has a missing or bad field" });
+          continue;
+        }
+        if (kept >= LLM_PER_TARGET) break;
+        kept += 1;
+        const message = redactSecrets(element.message.trim()).slice(0, 2000);
+        drafts.push({
+          detector: `llm.${element.category}`, category: element.category,
+          severity: severityRank(element.severity) > severityRank("medium") ? "medium" : element.severity,
+          targets: [subject.target], message, suggestedFix: redactSecrets(element.suggestedFix.trim()).slice(0, 2000),
+          confidence: 0.6, evidence: [await llmEvidence(ctx, subject.target, message, files)]
+        });
+      }
+    }
+    return { drafts, info: { providerId: provider?.providerId ?? null, model: provider?.model ?? null, findings: drafts.length, failures } };
+  }
+
+  async function reviewSpec(input = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    const body = input ?? {};
+    return mutate("reviewSpec", [body], options, async () => {
+      if (!isObject(body)) throw invalid("input", "type", "must be an object");
+      checkStringList(body.paths, "paths", 200);
+      checkStringList(body.ids, "ids", 1000);
+      for (const [index, id] of (body.ids ?? []).entries()) if (!isItemId(id)) throw invalid(`ids[${index}]`, "pattern", "must be an item ID");
+      if (body.llm !== undefined && typeof body.llm !== "boolean") throw invalid("llm", "type", "must be a boolean");
+      await requireAgent("propose");
+    }, async (ctx) => {
+      const ids = [...new Set(body.ids ?? [])];
+      const llm = body.llm === true;
+      const diagnostics = [];
+      const sections = [];
+      const paths = [];
+      for (const path of body.paths ?? []) {
+        const doc = await readRequirementDoc(ctx, path);
+        if (paths.includes(doc.path)) continue;
+        paths.push(doc.path);
+        sections.push(...doc.sections);
+        diagnostics.push(...doc.diagnostics);
+      }
+      const allItems = await store.listItems();
+      const links = await store.listLinks();
+      const byId = new Map(allItems.map((item) => [item.id, item]));
+      for (const id of ids) if (!byId.has(id)) throw new SpecError("NOT_FOUND", `No item ${id}`, { id });
+      const wholeStore = paths.length === 0 && ids.length === 0;
+      const items = (wholeStore
+        ? allItems.filter((item) => REVIEWED_TYPES.includes(item.type) || item.type === "clarification")
+        : ids.map((id) => byId.get(id))
+      ).filter((item) => !HIDDEN_FROM_SEARCH.includes(item.status));
+
+      const engine = runDetectors({ items, sections, allItems, links });
+      diagnostics.push(...engine.diagnostics);
+      const drafts = engine.drafts;
+      const files = [];
+      const detectors = DETECTORS.map((entry) => entry.id);
+      let llmInfo = null;
+      if (llm) {
+        const subjects = [
+          ...sections.map((section) => ({ target: section.target, text: section.text })),
+          ...items.map((item) => ({ target: item.id, text: itemText(item) }))
+        ];
+        const pass = await llmPass(ctx, subjects, diagnostics, files);
+        drafts.push(...pass.drafts);
+        llmInfo = pass.info;
+        detectors.push(...LLM_CATEGORIES.map((category) => `llm.${category}`));
+      }
+
+      const sectionByTarget = new Map(sections.map((section) => [section.target, section]));
+      const evidenceByTarget = new Map();
+      for (const draft of drafts) {
+        for (const target of draft.targets) {
+          const section = sectionByTarget.get(target);
+          if (!section) continue;
+          if (!evidenceByTarget.has(target)) {
+            const { item, deduplicated } = await ctx.captureEvidence({
+              kind: "doc", path: section.path, startLine: section.startLine, endLine: section.endLine
+            });
+            if (!deduplicated) files.push({ kind: "item", value: item, expectedVersion: 0, action: "create" });
+            evidenceByTarget.set(target, item.id);
+          }
+          draft.evidence = mergeIds(draft.evidence, [evidenceByTarget.get(target)]);
+        }
+      }
+
+      const scopeTargets = wholeStore ? null : [...sections.map((section) => section.target), ...items.map((item) => item.id)];
+      const recorded = await recordFindings(ctx, drafts, { scope: { detectors, targets: scopeTargets }, dryRun: options.dryRun });
+      files.push(...recorded.files);
+
+      const findings = recorded.findings
+        .map(({ item, change }) => ({ ...findingSummary(item), change }))
+        .sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || compareText(a.targets[0], b.targets[0]) ||
+          compareText(a.detector, b.detector) || compareIds(a.id, b.id));
+      const bySeverity = Object.fromEntries(SEVERITIES.map((severity) => [severity, 0]));
+      for (const finding of findings) bySeverity[finding.severity] += 1;
+      const scoreTargetIds = [
+        ...sections.map((section) => section.target),
+        ...items.filter((item) => REVIEWED_TYPES.includes(item.type)).map((item) => item.id)
+      ];
+      const created = recorded.findings.filter((entry) => entry.change === "created").map((entry) => entry.item.id);
+      const updated = [
+        ...recorded.findings.filter((entry) => entry.change === "updated" || entry.change === "reopened").map((entry) => entry.item.id),
+        ...recorded.resolved.map((item) => item.id)
+      ];
+      const result = {
+        scope: { paths, ids, itemCount: items.length, docSectionCount: sections.length },
+        findings,
+        counts: {
+          created: recorded.created, updated: recorded.updated, reopened: recorded.reopened, unchanged: recorded.unchanged,
+          suppressed: recorded.suppressed, autoResolved: recorded.autoResolved,
+          bySeverity, byCategory: countBy(findings, (finding) => finding.category)
+        },
+        scores: scoreTargets({ targets: scoreTargetIds, drafts: findings, allItems, links }),
+        diagnostics,
+        llm: llmInfo
+      };
+      const writes = files.length > 0 || ctx.projectChanged();
+      return {
+        result,
+        files,
+        cache: [{ name: FINDINGS_INDEX, value: recorded.index }],
+        audit: writes ? {
+          operation: "review.run", target: "*", beforeVersion: null, afterVersion: null,
+          summary: `review: ${created.length} created, ${updated.length - recorded.autoResolved} updated, ${recorded.autoResolved} auto-resolved`,
+          details: { created, updated }
+        } : null
+      };
+    });
+  }
+
+  async function listFindings({ state = "open", severity, category, target, limit = 50, cursor } = {}) {
+    await requireRead();
+    if (!FINDING_LIST_STATES.includes(state)) throw invalid("state", "enum", `must be one of: ${FINDING_LIST_STATES.join(", ")}`);
+    if (severity !== undefined && !SEVERITIES.includes(severity)) throw invalid("severity", "enum", `must be one of: ${SEVERITIES.join(", ")}`);
+    if (category !== undefined && !CATEGORIES.includes(category)) throw invalid("category", "enum", `must be one of: ${CATEGORIES.join(", ")}`);
+    if (target !== undefined && (typeof target !== "string" || target.length === 0)) throw invalid("target", "type", "must be a non-empty string");
+    checkLimit(limit, "limit", 200);
+    if (cursor !== undefined && cursor !== null && parseId(cursor)?.prefix !== "FIND") throw invalid("cursor", "pattern", "must be a FIND ID");
+    const filtered = (await store.listItems({ type: "finding" }))
+      .filter((item) => state === "all" || item.state === state)
+      .filter((item) => severity === undefined || severityRank(item.severity) >= severityRank(severity))
+      .filter((item) => category === undefined || item.category === category)
+      .filter((item) => target === undefined || item.targets.includes(target))
+      .sort((a, b) => compareIds(a.id, b.id));
+    const counts = Object.fromEntries(SEVERITIES.map((level) => [level, 0]));
+    for (const item of filtered) counts[item.severity] += 1;
+    const rest = cursor ? filtered.filter((item) => compareIds(item.id, cursor) > 0) : filtered;
+    const page = rest.slice(0, limit);
+    return {
+      findings: page.map((item) => ({
+        ...findingSummary(item), resolution: item.resolution, resolutionRationale: item.resolutionRationale, updatedAt: item.updatedAt
+      })),
+      counts,
+      nextCursor: rest.length > limit ? page.at(-1).id : null
+    };
+  }
+
+  async function resolveFinding(id, { resolution, rationale } = {}, rawOptions) {
+    const options = readOptions(rawOptions);
+    return mutate("resolveFinding", [id, { resolution, rationale }], options, async () => {
+      if (parseId(id)?.prefix !== "FIND") throw invalid("id", "pattern", "must be a FIND ID");
+    }, async (ctx) => {
+      const item = await store.readItem(id);
+      if (!RESOLUTIONS.includes(resolution)) throw invalid("resolution", "enum", `must be one of: ${RESOLUTIONS.join(", ")}`);
+      if (resolution === "fixed") await requireAgent("review");
+      else if (!isHuman) throw humanApprovalRequired(resolution, { id });
+      if (item.state !== "open") {
+        throw new SpecError("INVALID_TRANSITION", `Cannot resolve ${id} at ${item.state}`, { id, state: item.state, action: "resolve" });
+      }
+      const reason = typeof rationale === "string" ? rationale.trim() : "";
+      if (reason.length < 1 || reason.length > 2000) {
+        throw new SpecError("RATIONALE_REQUIRED", "Resolving a finding needs a rationale of 1-2000 characters", { id });
+      }
+      const next = validateItem(nextItem(ctx, item, { state: "resolved", resolution, resolutionRationale: reason }, "resolve", { note: resolution }));
+      return {
+        result: { item: next },
+        files: [{ kind: "item", value: next, expectedVersion: item.version, action: "update" }],
+        audit: {
+          operation: "finding.resolve", target: id, beforeVersion: item.version, afterVersion: next.version,
+          summary: redactSecrets(reason).slice(0, 300), details: { resolution }
+        }
+      };
+    });
+  }
+
   // ---------- doctor (contract §3) ----------
 
   async function scanStoreFiles() {
@@ -1313,6 +1620,9 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     createClarification,
     answerClarification,
     addEvidence,
+    reviewSpec,
+    listFindings,
+    resolveFinding,
     ...stubs
   };
   Object.defineProperty(service, "actor", { value: who, enumerable: true });

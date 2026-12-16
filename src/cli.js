@@ -5,13 +5,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { createToken, listTokens, revokeToken } from "./actor-tokens.js";
 import { loadAgents } from "./agent-permissions.js";
 import { formatError, formatHuman, formatJson } from "./cli-format.js";
 import { redactSecrets } from "./redaction.js";
-import { SpecError, isSpecError } from "./spec-errors.js";
+import { FINDINGS_EXIT_CODE, SpecError, isSpecError } from "./spec-errors.js";
 import { parseId } from "./spec-schema.js";
 import { createSpecService } from "./spec-service.js";
 
@@ -237,6 +237,20 @@ function transitionCommand(action, { links, evidence = false }) {
   };
 }
 
+function failOnFlag(values) {
+  const failOn = values["fail-on"] ?? "high";
+  if (failOn !== "none" && !SEVERITIES.includes(failOn)) {
+    throw cliInvalid("fail-on", `--fail-on must be one of: ${[...SEVERITIES, "none"].join(", ")}`);
+  }
+  return failOn;
+}
+
+const findingsExitCode = (findings, values) =>
+  (findings.some((finding) => severityAtOrAbove(finding.severity, failOnFlag(values))) ? FINDINGS_EXIT_CODE : 0);
+
+// Review paths are given relative to the working directory; the service wants them relative to the root.
+const rootRelative = (root, cwd, path) => relative(root, resolve(cwd, path)).split(sep).join("/");
+
 function requireHumanForTokens(actor) {
   if (actor.kind !== "human") {
     throw new SpecError("PERMISSION_DENIED", `${actor.id} may not manage tokens; only a human may`, { actor: actor.id, permission: "token" });
@@ -393,6 +407,47 @@ export const COMMANDS = Object.freeze([
     summary: "Check store health",
     run: ({ service }) => service.doctor(),
     exitCode: doctorExitCode
+  },
+  {
+    path: ["review"], positionals: { min: 0, max: 200, names: ["paths…"] }, mutation: true, format: "review",
+    options: { ids: str, llm: { type: "boolean" }, "fail-on": str },
+    summary: "Review requirement documents, or stored items, and record findings",
+    run({ service, values, positionals, root, io, options }) {
+      failOnFlag(values);
+      const ids = values.ids === undefined ? undefined : values.ids.split(",").map((id) => id.trim()).filter(Boolean);
+      return service.reviewSpec(defined({
+        paths: positionals.length ? positionals.map((path) => rootRelative(root, io.cwd, path)) : undefined,
+        ids,
+        llm: values.llm
+      }), options);
+    },
+    exitCode: (value, values) => findingsExitCode(value.result.findings, values)
+  },
+  {
+    path: ["validate"], positionals: none, options: { "fail-on": str }, format: "validate",
+    summary: "Check store health and review stored items without writing",
+    async run({ service, values }) {
+      failOnFlag(values);
+      const doctor = await service.doctor();
+      if (doctorExitCode(doctor) !== 0) return { doctor, review: null };
+      return { doctor, review: await service.reviewSpec({}, { dryRun: true }) };
+    },
+    exitCode: (value, values) => doctorExitCode(value.doctor) || findingsExitCode(value.review.result.findings, values)
+  },
+  {
+    path: ["findings"], positionals: none, format: "findings",
+    options: { state: str, severity: str, category: str, target: str, limit: str, cursor: str },
+    summary: "List review findings",
+    run: ({ service, values }) => service.listFindings(defined({
+      state: values.state, severity: values.severity, category: values.category, target: values.target,
+      limit: numberFlag(values, "limit"), cursor: values.cursor
+    }))
+  },
+  {
+    path: ["findings", "resolve"], positionals: one("FIND-id"), options: { resolution: str, rationale: str }, mutation: true, format: "mutation",
+    summary: "Resolve a finding as fixed, accepted-risk or false-positive",
+    run: ({ service, values, positionals: [id], options }) =>
+      service.resolveFinding(id, { resolution: values.resolution, rationale: values.rationale }, options)
   },
   {
     path: ["token", "create"], positionals: none, options: { kind: str }, tokenCommand: true, format: "token-create", noRedact: true,
@@ -576,7 +631,7 @@ async function runCommand(rawArgv, io, out, err) {
     out(clean(printed.stdout));
     err(clean(printed.stderr));
   }
-  return { code: command.exitCode ? command.exitCode(value) : 0, json };
+  return { code: command.exitCode ? command.exitCode(value, values) : 0, json };
 }
 
 export async function main(argv, io = {}) {

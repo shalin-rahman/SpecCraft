@@ -220,8 +220,10 @@ Doc evidence: for each doc target, the service calls `ctx.captureEvidence({ kind
 
 Then, for each existing `open` finding not matched by a draft:
 
-- If its `detector` is in `scope.detectors` and `scope.targets` is `null` or contains every one of its targets: set `state: resolved`, `resolution: fixed`, `resolutionRationale: "Not detected by review run at <ISO time>"`, `updatedBy` the system actor `{ id: "speccraft", kind: "system" }`, history `resolve`. Counter `autoResolved`.
+- If its `detector` is in `scope.detectors` and every one of its targets is in scope: set `state: resolved`, `resolution: fixed`, `resolutionRationale: "Not detected by review run at <ISO time>"`, `updatedBy` the system actor `{ id: "speccraft", kind: "system" }`, history `resolve`. Counter `autoResolved`.
 - Otherwise leave it.
+
+A target is in scope when `scope.targets` lists it. When `scope.targets` is `null` (whole store), every target is in scope except `doc:` targets: a whole-store run reads no documents, so it never closes a doc finding (clarified 2026-12-16 during implementation).
 
 LLM findings (`llm.*` detectors) are only in `scope.detectors` when the run used `llm: true`.
 

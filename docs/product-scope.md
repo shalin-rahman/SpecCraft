@@ -65,7 +65,7 @@ Each row is one Spec Kit folder. "FR" is the Product Specification functional re
 | [009](../specs/009-item-lifecycle/spec.md) | Lifecycle, reviews, change sets, clarifications, service layer | FR-002, FR-003, FR-004, FR-009, FR-020 | Partial. `transitionReviewState` enforces human approval and evidence on graph nodes only |
 | [010](../specs/010-cli/spec.md) | `speccraft` CLI | FR-001, FR-002, FR-017, FR-022, FR-023 | Done 2026-12-16 for the store, item and token commands (`src/cli.js`, `src/actor-tokens.js`, `bin/speccraft.js`). Engine commands are added by their owner specs |
 | [011](../specs/011-mcp-http-adapters/spec.md) | MCP stdio server and HTTP API over the service layer | FR-017, FR-019, FR-024 (single team) | Partial. HTTP server with scan routes; no MCP |
-| [012](../specs/012-spec-review-findings/spec.md) | Spec review engine and findings | FR-003, FR-005, FR-006, FR-007, FR-008 | Partial. `analyzeRequirement` checks 7 vague words, actor and condition by regex |
+| [012](../specs/012-spec-review-findings/spec.md) | Spec review engine and findings | FR-003, FR-005, FR-006, FR-007, FR-008 | Done 2026-12-16 (`src/review-engine.js`, `src/findings.js`, `reviewSpec`/`listFindings`/`resolveFinding`, CLI `review`, `validate`, `findings`). Detection is word-based; precision against the 019 label sets is not measured yet. MCP and HTTP wiring waits for 011 |
 | [013](../specs/013-brownfield-candidates/spec.md) | Brownfield candidates with evidence | FR-011, FR-012 | Partial. One low-confidence candidate per symbol |
 | [014](../specs/014-spec-vs-code/spec.md) | Spec-vs-code comparison | FR-013, FR-014, FR-022 | Not started. `analyzeTraceability` is test-only |
 | [015](../specs/015-context-compiler/spec.md) | Token-budgeted context | FR-016 | Partial. Substring search with no budget |
@@ -355,7 +355,7 @@ What exists, what v1 needs, and which spec closes the gap.
 | Persistence | In-memory project; single-file `ProjectRepository`; no Git-friendly layout | `.spec/` one file per item, stable IDs and serialization | 008 |
 | Lifecycle | Four vocabularies across docs; `createRequirement` has 4 statuses; graph has 13 review states | One item `status` (5 values) plus derived verification, mapped to graph states | 009 |
 | Interfaces | HTTP only, in-memory proposals, routes about scans | Service layer; CLI; MCP; HTTP over the same service | 009, 010, 011 |
-| Spec review | 3 regex checks on one requirement | Duplicate, vague, missing-dimension, contradiction, stale-reference checks over a whole spec; finding lifecycle | 012 |
+| Spec review | Deterministic word-based detectors over Markdown requirement docs and stored items, with fingerprinted findings and resolve (2026-12-16); optional LLM pass | Duplicate, vague, missing-dimension, contradiction, stale-reference checks over a whole spec; finding lifecycle | 012 |
 | Brownfield | One candidate per symbol, no evidence record | Candidates grouped by route, exported function and test, each with evidence and confidence | 013 |
 | Spec vs code | Hash drift only | Covered / partial / missing / contradiction / undocumented / stale / unverifiable | 014 |
 | Context | Substring match, no budget | Link-ranked, budgeted, deterministic manifest | 015 |

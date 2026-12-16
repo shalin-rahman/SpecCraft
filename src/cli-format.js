@@ -120,7 +120,33 @@ function formatDoctor(value) {
   }));
 }
 
+function findingRows(findings) {
+  const rows = [];
+  for (const finding of findings) {
+    rows.push(`${finding.id}  ${finding.severity}  ${finding.category}  ${finding.targets.join(", ")}${finding.change ? `  (${finding.change})` : ""}`);
+    rows.push(`  ${finding.statement}`);
+    if (finding.suggestedFix) rows.push(`  fix: ${finding.suggestedFix}`);
+  }
+  return rows;
+}
+
+function reviewRows(value, { dryRun }) {
+  const { counts, diagnostics } = value.result;
+  const rows = findingRows(value.result.findings);
+  rows.push(`${dryRun ? "dry run: " : ""}${counts.created} created, ${counts.updated} updated, ${counts.reopened} reopened, ` +
+    `${counts.unchanged} unchanged, ${counts.suppressed} suppressed, ${counts.autoResolved} auto-resolved`);
+  for (const diagnostic of diagnostics) rows.push(`note: ${diagnostic.code}${diagnostic.path ? ` ${diagnostic.path}` : ""}: ${diagnostic.message}`);
+  return rows;
+}
+
 const FORMATS = {
+  review: (value, options) => lines(reviewRows(value, options)),
+  validate: (value) => {
+    if (!value.review) return formatDoctor(value.doctor);
+    return lines(reviewRows(value.review, { dryRun: true }));
+  },
+  findings: (value) => withCursor(value.findings.map((finding) =>
+    `${finding.id}  ${finding.state}  ${finding.severity}  ${finding.title}`), value.nextCursor),
   mutation: formatMutation,
   init: formatInit,
   item: (value) => formatRecord(value.item, value.item.type),

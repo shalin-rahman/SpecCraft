@@ -631,3 +631,24 @@ describe("later methods", () => {
     await rejectsWith(human.buildContext({}), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 015"));
   });
 });
+
+describe("finding guard (spec 012 T012)", () => {
+  test("createItem refuses finding", async () => {
+    const { human } = await setup();
+    await rejectsWith(human.createItem({ type: "finding", title: "x", statement: "x" }), "VALIDATION_FAILED", (error) => {
+      assert.equal(field(error).path, "type");
+      assert.match(field(error).message, /findings are created by review and sync/);
+    });
+  });
+
+  test("updateItem refuses FIND", async () => {
+    const { human } = await setup();
+    await rejectsWith(human.updateItem("FIND-0001", { title: "x" }), "VALIDATION_FAILED", (error) => assert.equal(field(error).path, "id"));
+  });
+
+  test("transition refuses FIND", async () => {
+    const { human } = await setup();
+    await rejectsWith(human.transition("FIND-0001", { action: "approve", rationale: "x" }), "VALIDATION_FAILED",
+      (error) => assert.equal(field(error).path, "id"));
+  });
+});

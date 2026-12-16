@@ -13,7 +13,7 @@
 - [x] The LLM pass names the config source, prompt, reply parsing, caps and failure codes (data model §8).
 - [x] Reused code is named with its module (plan "Reused code").
 - [x] Each task names its test file, test name and assertion.
-- [ ] Implementation done and `npm test` passes.
+- [x] Implementation done and `npm test` passes (433 tests, 2026-12-16).
 
 ## Analysis
 
