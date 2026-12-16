@@ -127,7 +127,7 @@ describe("reviewSpec", () => {
   test("stored items review", async () => {
     const { human } = await setup();
     const { result } = await human.reviewSpec({});
-    assert.deepEqual(result.scores.map((score) => score.target), ["API-0001", "REQ-0001", "REQ-0002", "REQ-0003", "RULE-0001", "WF-0001"]);
+    assert.deepEqual(result.scores.map((score) => score.target), ["API-0001", "REQ-0001", "REQ-0002", "REQ-0003", "REQ-0004", "RULE-0001", "WF-0001"]);
     for (const score of result.scores) {
       for (const key of ["clarity", "completeness", "consistency", "traceability"]) {
         const value = score[key];

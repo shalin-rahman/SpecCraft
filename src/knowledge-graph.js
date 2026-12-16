@@ -14,7 +14,12 @@ const nodeTypes = new Set([
   "test",
   "evidence",
   "finding",
-  "proposal"
+  "proposal",
+  // Store item types that src/spec-graph.js maps to nodes (spec 014).
+  "entity",
+  "actor",
+  "data-contract",
+  "clarification"
 ]);
 
 const relationshipTypes = new Set([

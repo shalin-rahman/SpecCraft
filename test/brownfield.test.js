@@ -128,9 +128,11 @@ test("writes order", () => withFixture(async (dir) => {
   assert.deepEqual(writes[0], { path: ".spec/project.json", action: "update" });
   assert.equal(writes.length, expected.writes);
   const order = [];
+  const reused = new Set(result.evidence.filter((entry) => entry.deduplicated).map((entry) => entry.id));
   for (const candidate of result.candidates) {
     const { item } = await svc.getItem(candidate.id);
-    order.push(`.spec/items/evidence/${item.evidence[0]}.json`, `.spec/items/${item.type}/${item.id}.json`);
+    if (!reused.has(item.evidence[0])) order.push(`.spec/items/evidence/${item.evidence[0]}.json`);
+    order.push(`.spec/items/${item.type}/${item.id}.json`);
     if (candidate.linkId) order.push(`.spec/links/${candidate.linkId}.json`);
     validateItem(item);
   }

@@ -462,6 +462,21 @@ export const COMMANDS = Object.freeze([
     }
   },
   {
+    path: ["sync"], positionals: none, options: { full: { type: "boolean" }, paths: str }, mutation: true, format: "sync",
+    summary: "Compare approved requirements with the code and record findings",
+    run({ service, values, root, io, options }) {
+      const paths = values.paths === undefined ? undefined
+        : values.paths.split(",").map((path) => path.trim()).filter(Boolean).map((path) => rootRelative(root, io.cwd, path));
+      return service.sync(defined({ paths, full: values.full }), options);
+    }
+  },
+  {
+    path: ["verify"], positionals: none, options: { "fail-on": str }, format: "verify",
+    summary: "Compare requirements with the code without recording findings; exit 10 at --fail-on",
+    run: ({ service, values }) => service.verify(defined({ failOn: values["fail-on"] })),
+    exitCode: (value) => (value.failed ? FINDINGS_EXIT_CODE : 0)
+  },
+  {
     path: ["token", "create"], positionals: none, options: { kind: str }, tokenCommand: true, format: "token-create", noRedact: true,
     summary: "Create an HTTP token for an actor (shown once)",
     run({ values, root, actor, io }) {

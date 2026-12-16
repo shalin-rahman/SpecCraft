@@ -1,0 +1,67 @@
+{
+  "capturedAt": "2026-11-27T10:00:00.000Z",
+  "confidence": 1,
+  "contentHash": "sha256:724dcdfd0153f306667b4fb3eaff3e508ac77996fb05a94bb05ea1aeea479c7e",
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [],
+  "excerpt": "A closed member may create transactions for 30 days after closure.",
+  "history": [
+    {
+      "action": "create",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 1
+    },
+    {
+      "action": "approve",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 2
+    }
+  ],
+  "id": "EVD-0004",
+  "kind": "doc",
+  "locator": {
+    "endLine": 7,
+    "path": "docs/requirements.md",
+    "startLine": 6
+  },
+  "reviews": [
+    {
+      "advisory": false,
+      "at": "2026-11-27T10:00:00.000Z",
+      "comment": "Fixture approval",
+      "reviewer": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "verdict": "approve"
+    }
+  ],
+  "source": "human",
+  "statement": "A closed member may create transactions for 30 days after closure.",
+  "status": "approved",
+  "tags": [
+    "membership"
+  ],
+  "title": "docs/requirements.md:6-7",
+  "type": "evidence",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 2
+}

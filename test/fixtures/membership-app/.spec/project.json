@@ -7,10 +7,10 @@
     "CS": 0,
     "DATA": 0,
     "ENT": 0,
-    "EVD": 3,
+    "EVD": 6,
     "FIND": 0,
-    "LINK": 4,
-    "REQ": 3,
+    "LINK": 7,
+    "REQ": 4,
     "RULE": 1,
     "TEST": 0,
     "WF": 1

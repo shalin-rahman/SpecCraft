@@ -79,10 +79,22 @@ const rejectsWith = (promise, code, check) => assert.rejects(promise, (error) =>
 test("fixture store is valid", async () => {
   const store = createSpecStore({ root: FIXTURE_ROOT, clock });
   const items = await store.listItems();
-  assert.equal(items.length, 9);
+  assert.equal(items.length, 13);
   for (const item of items) validateItem(item);
-  assert.equal((await store.listLinks()).length, 4);
-  assert.equal((await store.readProject()).counters.LINK, 4);
+  assert.equal((await store.listLinks()).length, 7);
+  assert.equal((await store.readProject()).counters.LINK, 7);
+});
+
+// Spec 014 T001: the fixture extension (REQ-0004, EVD-0004 to EVD-0006, LINK-0005 to LINK-0007).
+test("fixture loads with no validation errors", async () => {
+  const store = createSpecStore({ root: FIXTURE_ROOT, clock });
+  const ids = (await store.listItems()).map((item) => item.id).sort();
+  assert.deepEqual(ids, ["API-0001", "EVD-0001", "EVD-0002", "EVD-0003", "EVD-0004", "EVD-0005", "EVD-0006",
+    "REQ-0001", "REQ-0002", "REQ-0003", "REQ-0004", "RULE-0001", "WF-0001"]);
+  const links = (await store.listLinks()).map((link) => link.id).sort();
+  assert.deepEqual(links, ["LINK-0001", "LINK-0002", "LINK-0003", "LINK-0004", "LINK-0005", "LINK-0006", "LINK-0007"]);
+  const counters = (await store.readProject()).counters;
+  assert.deepEqual([counters.REQ, counters.EVD, counters.LINK], [4, 6, 7]);
 });
 
 // ---------- T005 init, project, ids, lock ----------

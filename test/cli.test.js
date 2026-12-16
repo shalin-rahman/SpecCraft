@@ -168,7 +168,7 @@ describe("read commands (T006)", () => {
       const result = await runCli(["list", "--status", "approved"], { cwd: dir });
       assert.equal(result.code, 0, result.stderr);
       const rows = result.stdout.trimEnd().split("\n");
-      assert.equal(rows.length, 9);
+      assert.equal(rows.length, 13);
       assert.ok(rows.every((row) => /^\S+  approved  /.test(row)));
       assert.ok(!result.stdout.includes(draft));
     });
@@ -245,8 +245,8 @@ describe("add and edit (T007)", () => {
       const result = await runCli(["add", "requirement", "--title", "Refund approval", "--statement", "Ops approves refunds",
         "--field", "kind=functional"], { cwd: dir });
       assert.equal(result.code, 0, result.stderr);
-      assert.equal(firstLine(result.stdout), "created REQ-0004");
-      assert.equal((await readItem(dir, "requirement", "REQ-0004")).title, "Refund approval");
+      assert.equal(firstLine(result.stdout), "created REQ-0005");
+      assert.equal((await readItem(dir, "requirement", "REQ-0005")).title, "Refund approval");
     });
   });
 
@@ -294,7 +294,7 @@ describe("add and edit (T007)", () => {
       const before = await snapshotSpec(dir);
       const result = await runCli(["add", "requirement", "--title", "T", "--statement", "S", "--field", "kind=functional", "--dry-run"], { cwd: dir });
       assert.equal(result.code, 0, result.stderr);
-      assert.match(result.stdout, /^dry run: created REQ-0004/);
+      assert.match(result.stdout, /^dry run: created REQ-0005/);
       assert.deepEqual(await snapshotSpec(dir), before);
     });
   });
@@ -488,8 +488,8 @@ describe("change sets, clarifications, evidence (T010)", () => {
     await withFixture(async (dir) => {
       const result = await runCli(["evidence", "add", "--kind", "code", "--path", "src/membership.js", "--lines", "1-3"], { cwd: dir });
       assert.equal(result.code, 0, result.stderr);
-      assert.equal(firstLine(result.stdout), "created EVD-0004");
-      const item = await readItem(dir, "evidence", "EVD-0004");
+      assert.equal(firstLine(result.stdout), "created EVD-0007");
+      const item = await readItem(dir, "evidence", "EVD-0007");
       assert.deepEqual(item.locator, { path: "src/membership.js", startLine: 1, endLine: 3 });
     });
   });

@@ -1,0 +1,25 @@
+{
+  "confidence": 0.7,
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [
+    "EVD-0001",
+    "EVD-0004"
+  ],
+  "from": "REQ-0004",
+  "id": "LINK-0005",
+  "rationale": "REQ-121 lets closed members transact; REQ-104 closes the membership",
+  "source": "human",
+  "status": "proposed",
+  "to": "REQ-0001",
+  "type": "contradicts",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 1
+}

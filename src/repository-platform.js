@@ -32,20 +32,28 @@ function languageFor(filePath) {
   return "javascript";
 }
 
-async function walk(root, current, files) {
-  if (files.length >= maxFiles) return;
+// `state.truncated` is set when a supported file is left out because the file cap was reached.
+async function walk(root, current, files, state) {
+  if (files.length >= maxFiles) {
+    state.truncated = true;
+    return;
+  }
   const entries = (await readdir(current, { withFileTypes: true }))
     .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   for (const entry of entries) {
-    if (files.length >= maxFiles || ignoredDirectories.has(entry.name)) continue;
+    if (ignoredDirectories.has(entry.name)) continue;
     const absolute = join(current, entry.name);
     if (entry.isDirectory()) {
-      await walk(root, absolute, files);
+      await walk(root, absolute, files, state);
       continue;
     }
     if (!entry.isFile() || ignoredFiles.has(entry.name)) continue;
     const extension = entry.name.slice(entry.name.lastIndexOf(".")).toLowerCase();
     if (!supportedExtensions.has(extension)) continue;
+    if (files.length >= maxFiles) {
+      state.truncated = true;
+      return;
+    }
     const metadata = await stat(absolute);
     if (metadata.size > maxFileBytes) continue;
     const content = await readFile(absolute, "utf8");
@@ -62,11 +70,13 @@ async function walk(root, current, files) {
 export async function scanRepository(root) {
   const repositoryRoot = ensureRepositoryRoot(root);
   const files = [];
-  await walk(repositoryRoot, repositoryRoot, files);
+  const state = { truncated: false };
+  await walk(repositoryRoot, repositoryRoot, files, state);
   return {
     root: repositoryRoot,
     files,
-    revision: hash(files.map((file) => `${file.path}:${file.hash}`).join("\n"))
+    revision: hash(files.map((file) => `${file.path}:${file.hash}`).join("\n")),
+    truncated: state.truncated
   };
 }
 

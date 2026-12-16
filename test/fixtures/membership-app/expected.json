@@ -23,8 +23,12 @@
     "REQ-0001": "partial",
     "REQ-0002": "missing",
     "REQ-0003": "contradiction",
+    "REQ-0004": "contradiction",
     "undocumented": [
-      "code:src/membership.js#reopenMembership"
+      "code:src/membership.js#reopenMembership",
+      "code:src/membership.js#requestClosure",
+      "code:src/routes.js#POST /members/:id/reopen",
+      "code:src/routes.js#POST /members/:id/transactions"
     ]
   },
   "reverse": {

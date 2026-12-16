@@ -39,7 +39,50 @@ It checks that every file loads, that the audit hash chain is intact (it names t
 
 **Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. The HTTP adapter that checks these tokens is spec 011 and is not built yet.
 
-Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). The engine commands (`review`, `reverse`, `sync`, `context`, `export`, `serve`, `mcp` and others) are listed in the contract but belong to specs 011–017 and are not available yet.
+Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync` and `verify` are available. `context`, `impact`, `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011, 015, 016 and 017 and are not available yet.
+
+### Compare the spec with the code
+
+`sync` checks every approved requirement against the code and records what it finds as findings ([spec 014](../specs/014-spec-vs-code/spec.md)):
+
+```powershell
+speccraft sync
+```
+
+```text
+REQ-0001  partial  medium  unmatched-clause
+REQ-0002  missing  high
+REQ-0003  contradiction  high
+undocumented  low  code:src/membership.js#reopenMembership
+0 covered, 1 partial, 1 missing, 1 contradiction, 0 stale, 0 unverifiable, 1 undocumented
+```
+
+Each requirement gets one class. The first one that applies wins:
+
+| Class | When | Severity |
+| --- | --- | --- |
+| `contradiction` | The requirement is the `from` end of a `contradicts` link (proposed or approved) to another approved requirement, a rule or code. Or its linked code has a guard such as `if (balance === 0) throw` that rejects what a linked rule's condition (`balance = 0`) requires | high |
+| `stale` | Evidence on an approved implementation or test link no longer matches the file, or the linked code is gone | medium |
+| `unverifiable` | No approved implementation link, no acceptance criteria or linked rules to check, and no candidate code | low |
+| `missing` | No approved implementation link | high |
+| `covered` | Every clause is found in the linked code and an approved test link exists | none |
+| `partial` | Anything else; the reasons say `unmatched-clause`, `no-test` or both | medium |
+
+Only approved `implemented-in`, `implemented-by` and `implements` links count as implementation, and only approved `verified-by` or `tests` links to a test file count as tests. Proposed links show up as candidates but never cover a requirement. The `to` end of a `contradicts` link keeps its own class and lists the contradiction.
+
+Clauses come from the `given` and `then` text of each acceptance criterion and from the `condition` of approved rules linked by `governed-by` or `constrained-by`. A clause counts as found when at least 60% of its words appear in the linked code, after splitting `camelCase`, dropping common words and trimming one suffix (`approval` → `approv`). This is word matching, not proof that the code does what the requirement says. Treat each result as a pointer for a person to check.
+
+`undocumented` lists exported functions, classes, methods of exported classes, and routes in non-test files that no link, parent class, file-level link or evidence line range mentions.
+
+`sync` writes `.spec/.cache/verification.json`, records one finding per result that is not `covered` (repeat runs update the same findings, and a problem that disappears is resolved as fixed), and appends one audit record. `--dry-run` shows the writes without making them, and `--json` prints the whole report. `--paths` and `--full` are accepted, but every run scans the whole repository; incremental runs come with spec 016.
+
+In CI, use `verify`. It runs the same comparison, writes only the cache, records no findings or audit record, and exits 10 when a result is at or above `--fail-on` (`low`, `medium`, `high`, `critical` or `none`; default `high`):
+
+```powershell
+speccraft verify --fail-on high
+```
+
+If the scan stopped at its 2,000-file cap, `missing` and `undocumented` results are marked `uncertain` and their severity drops one step.
 
 ## Start the service
 

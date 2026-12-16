@@ -17,9 +17,10 @@ import {
 } from "./review-engine.js";
 import { SpecError } from "./spec-errors.js";
 import {
-  ACTOR_KINDS, CHANGESET_STATUSES, ITEM_TYPES, PREFIXES, SOURCES, compareIds, formatId, parseId,
+  ACTOR_KINDS, CHANGESET_STATUSES, CODE_REF_PATTERN, ITEM_TYPES, PREFIXES, SOURCES, compareIds, formatId, parseId,
   validateChangeset, validateItem, validateLink
 } from "./spec-schema.js";
+import { SEVERITY_ORDER, compareSpecToCode, worstSeverity } from "./spec-vs-code.js";
 import { createSpecStore } from "./spec-store.js";
 import { stableStringify } from "./stable-json.js";
 
@@ -54,10 +55,14 @@ const CLARIFICATION_READ_ONLY = ["answer", "answeredBy", "answeredAt"];
 // Evidence is tied to its content hash; changing what it points at would break sync checks.
 const EVIDENCE_READ_ONLY = ["kind", "locator", "excerpt", "contentHash", "capturedAt"];
 
+// Spec-vs-code (spec 014 data model "Sync and verify results" and "Findings").
+const VERIFICATION_CACHE = "verification.json";
+const SYNC_DETECTORS = Object.freeze(["sync.contradiction", "sync.missing", "sync.partial", "sync.stale", "sync.undocumented",
+  "sync.unverifiable"]);
+const SYNC_PATH_LIMIT = 100;
+
 // Methods owned by later specs (contract §9). The owner spec replaces each stub.
 const LATER_METHODS = Object.freeze({
-  sync: "spec 014",
-  verify: "spec 014",
   impact: "spec 016",
   trace: "spec 016",
   buildContext: "spec 015",
@@ -140,7 +145,10 @@ function countBy(values, keyOf) {
   return counts;
 }
 
-export function createSpecService({ root, clock = () => new Date(), actor, fetchImpl, evidenceProvider } = {}) {
+// findingsWriter: the spec 012 writer that sync records findings through; null runs sync without findings (tests).
+export function createSpecService({
+  root, clock = () => new Date(), actor, fetchImpl, evidenceProvider, findingsWriter = recordFindings
+} = {}) {
   const store = createSpecStore({ root, clock });
   const who = checkActor(actor);
   const isHuman = who.kind === "human";
@@ -412,6 +420,10 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
       if (ctx.projectChanged()) writes.push({ path: ".spec/project.json", action: "update" });
       for (const entry of files) {
         writes.push({ path: entry.action === "delete" ? `.spec/links/${entry.id}.json` : recordPath(entry.kind, entry.value), action: entry.action });
+      }
+      // A cache entry marked `listed` is part of the method's result (sync's verification.json), so callers see it planned.
+      for (const entry of outcome.cache ?? []) {
+        if (entry.listed) writes.push({ path: `.spec/.cache/${entry.name}`, action: "update" });
       }
       if (options.dryRun) {
         if (outcome.error) throw outcome.error;
@@ -1554,6 +1566,157 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     });
   }
 
+  // ---------- spec vs code (spec 014, data-model.md) ----------
+
+  async function compareNow(generatedAt) {
+    const provider = evidenceProvider ?? new BabelEvidenceProvider({ root });
+    const facts = await provider.scan({ paths: [] });
+    const contents = new Map((facts.scan?.files ?? []).map((file) => [file.path, file.content]));
+    const report = await compareSpecToCode({
+      items: await store.listItems(), links: await store.listLinks(), scan: facts.scan, codeGraph: facts.codeGraph,
+      symbols: facts.symbols, routes: facts.routes, readText: (path) => contents.get(path) ?? null,
+      storeRevision: await store.revision()
+    });
+    return { generatedAt, ...report };
+  }
+
+  async function checkSyncInput(body) {
+    if (!isObject(body)) throw invalid("input", "type", "must be an object");
+    const { paths = [], full } = body;
+    if (full !== undefined && typeof full !== "boolean") throw invalid("full", "type", "must be a boolean");
+    if (!Array.isArray(paths)) throw invalid("paths", "type", "must be an array of paths");
+    if (paths.length > SYNC_PATH_LIMIT) throw invalid("paths", "max", `must have at most ${SYNC_PATH_LIMIT} entries`);
+    for (const [index, path] of paths.entries()) {
+      if (typeof path !== "string" || path.length === 0) throw invalid(`paths[${index}]`, "type", "must be a non-empty string");
+      await resolveInsideRoot(root, path, { mustExist: true });
+    }
+  }
+
+  const findingSeverity = (severity) => (severity === "none" ? "info" : severity);
+  const codeRefsText = (entries) => entries.map((entry) => entry.code).join(", ") || "no linked code";
+
+  // One draft per non-covered result (data model "Findings"); undocumented entries target their code ref.
+  function syncDrafts(report, itemsById, linksById) {
+    const drafts = [];
+    for (const result of report.requirements) {
+      if (result.class === "covered") continue;
+      const base = {
+        detector: `sync.${result.class}`, category: result.class, severity: findingSeverity(result.severity), targets: [result.id],
+        evidence: itemsById.get(result.id)?.evidence ?? [], confidence: result.confidence
+      };
+      if (result.class === "partial") {
+        const unmatched = result.clauses.filter((clause) => !clause.matched).length;
+        const noTest = result.reasons.includes("no-test");
+        drafts.push({
+          ...base,
+          message: `${unmatched} of ${result.clauses.length} clauses not found in ${codeRefsText(result.implementation)}.${noTest ? " No approved test link." : ""}`,
+          suggestedFix: unmatched > 0 ? "Implement the missing clause or link the code that does." : "Link a test that verifies this requirement.",
+          fingerprintKey: [...result.reasons].sort().join(",")
+        });
+      } else if (result.class === "missing") {
+        drafts.push({ ...base, message: "No approved implementation link.", suggestedFix: "Implement it, or link the code that implements it.", fingerprintKey: "missing" });
+      } else if (result.class === "contradiction") {
+        const own = result.contradictions.filter((entry) => entry.heuristic === "H2" || linksById.get(entry.link)?.from === result.id);
+        for (const entry of own) {
+          drafts.push({
+            ...base, confidence: entry.confidence, message: entry.reason,
+            suggestedFix: "Decide which side is right: reject the link, or change the requirement or the code.",
+            fingerprintKey: entry.heuristic === "H1" ? `H1:${entry.link}` : `H2:${entry.with}`
+          });
+        }
+      } else if (result.class === "stale") {
+        drafts.push({
+          ...base,
+          message: result.stale.map((entry) => (entry.evidence
+            ? `Evidence ${entry.evidence} no longer matches the code.`
+            : `Linked code ${entry.code} no longer exists.`)).join(" "),
+          suggestedFix: "Check the code, then capture new evidence or update the link.",
+          fingerprintKey: result.stale.map((entry) => entry.evidence ?? entry.code).sort().join(",")
+        });
+      } else {
+        drafts.push({
+          ...base, message: "No implementation, clauses or candidates to check.",
+          suggestedFix: "Add acceptance criteria, or link the code that implements it.", fingerprintKey: "unverifiable"
+        });
+      }
+    }
+    for (const entry of report.undocumented) {
+      // Route refs have spaces and colons, which CODE_REF_PATTERN rejects; such a finding targets the route's file and
+      // keeps the route in its fingerprint, as spec 013 does for route links.
+      const target = CODE_REF_PATTERN.test(entry.code) ? entry.code : `code:${entry.path}`;
+      drafts.push({
+        detector: "sync.undocumented", category: "undocumented", severity: findingSeverity(entry.severity), targets: [target],
+        message: entry.kind === "api" ? `Route ${entry.name} is not linked to any spec item.` : `Exported ${entry.kind} ${entry.name} is not linked to any spec item.`,
+        suggestedFix: "Link it to the spec item it serves, or resolve this finding as accepted-risk if it is internal.",
+        fingerprintKey: target === entry.code ? "undocumented" : `undocumented:${entry.code}`, evidence: [], confidence: 0.6
+      });
+    }
+    return drafts;
+  }
+
+  async function sync(input = {}, rawOptions) {
+    const body = input ?? {};
+    const { dryRun, idempotencyKey, ...request } = isObject(body) ? body : {};
+    // Options may come as the second argument (CLI, MCP) or inside the input (product scope §6.6).
+    const options = readOptions(rawOptions ?? { dryRun, idempotencyKey });
+    return mutate("sync", [request], options, async () => {
+      await checkSyncInput(isObject(body) ? request : body);
+      await requireAgent("propose");
+    }, async (ctx) => {
+      const report = await compareNow(ctx.now);
+      const files = [];
+      const cache = [];
+      let created = [];
+      let updated = [];
+      if (typeof findingsWriter === "function") {
+        const items = await store.listItems();
+        const links = await store.listLinks();
+        const drafts = syncDrafts(report, new Map(items.map((item) => [item.id, item])), new Map(links.map((link) => [link.id, link])));
+        const recorded = await findingsWriter(ctx, drafts, { scope: { detectors: [...SYNC_DETECTORS], targets: null }, run: "sync" });
+        files.push(...recorded.files);
+        cache.push({ name: FINDINGS_INDEX, value: recorded.index });
+        created = recorded.findings.filter((entry) => entry.change === "created").map((entry) => entry.item.id);
+        updated = [
+          ...recorded.findings.filter((entry) => entry.change === "updated" || entry.change === "reopened").map((entry) => entry.item.id),
+          ...recorded.resolved.map((item) => item.id)
+        ];
+      } else {
+        report.diagnostics.push({ code: "findings-writer-missing", message: "No findings writer is available; findings were not recorded" });
+      }
+      cache.unshift({ name: VERIFICATION_CACHE, value: report, listed: true });
+      const counts = report.summary;
+      return {
+        result: report,
+        files,
+        cache,
+        audit: {
+          operation: "sync", target: "*", beforeVersion: null, afterVersion: null,
+          summary: `sync: ${counts.covered} covered, ${counts.partial} partial, ${counts.missing} missing, ${counts.contradiction} contradiction, ` +
+            `${counts.stale} stale, ${counts.unverifiable} unverifiable, ${counts.undocumented} undocumented`,
+          details: { counts, created, updated }
+        }
+      };
+    });
+  }
+
+  // Writes only the cache: no audit record, no findings. Safe on a read-only checkout apart from .spec/.cache/.
+  async function verify({ failOn = "high" } = {}) {
+    if (!SEVERITY_ORDER.includes(failOn)) throw invalid("failOn", "enum", `must be one of: ${SEVERITY_ORDER.join(", ")}`);
+    await requireRead();
+    await store.readProject();
+    const now = clock();
+    if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError("clock must return a valid Date");
+    const report = await compareNow(now.toISOString());
+    try {
+      await store.writeCache(VERIFICATION_CACHE, report);
+    } catch {
+      report.diagnostics.push({ code: "cache-write-failed", message: `Could not write .spec/.cache/${VERIFICATION_CACHE}` });
+    }
+    const worst = worstSeverity(report);
+    const failed = failOn !== "none" && worst !== "none" && SEVERITY_ORDER.indexOf(worst) >= SEVERITY_ORDER.indexOf(failOn);
+    return { report, failOn, failed, worst };
+  }
+
   // ---------- doctor (contract §3) ----------
 
   async function scanStoreFiles() {
@@ -1738,6 +1901,8 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     listFindings,
     resolveFinding,
     reverse,
+    sync,
+    verify,
     ...stubs
   };
   Object.defineProperty(service, "actor", { value: who, enumerable: true });

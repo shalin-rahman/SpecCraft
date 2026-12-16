@@ -46,9 +46,9 @@ describe("core", () => {
   test("getProject counts", async () => {
     const { human } = await setup();
     const { counts, links, changesets, agents } = await human.getProject();
-    assert.equal(counts.byType.requirement, 3);
-    assert.equal(counts.byStatus.approved, 9);
-    assert.equal(links.total, 4);
+    assert.equal(counts.byType.requirement, 4);
+    assert.equal(counts.byStatus.approved, 13);
+    assert.equal(links.total, 7);
     assert.deepEqual(changesets, { open: 0, conflicted: 0 });
     assert.deepEqual(agents, { actors: [], defaultAgentPermissions: ["read", "propose"] });
   });
@@ -57,15 +57,15 @@ describe("core", () => {
     const { human } = await setup();
     const { item, links } = await human.getItem("REQ-0001");
     assert.equal(item.id, "REQ-0001");
-    assert.equal(links.outgoing.length, 4);
-    assert.equal(links.incoming.length, 0);
+    assert.equal(links.outgoing.length, 5);
+    assert.equal(links.incoming.length, 1);
   });
 
   test("getLink reads one link", async () => {
     const { human } = await setup();
     const { link } = await human.getLink("LINK-0001");
     assert.equal(link.to, "RULE-0001");
-    await rejectsWith(human.getLink("LINK-0099"), "NOT_FOUND");
+    await rejectsWith(human.getLink("LINK-0102"), "NOT_FOUND");
     await rejectsWith(human.getLink("REQ-0001"), "VALIDATION_FAILED", (error) => assert.equal(field(error).path, "id"));
   });
 
@@ -85,7 +85,7 @@ describe("core", () => {
     assert.deepEqual(first.items.map((item) => item.id), ["REQ-0001", "REQ-0002"]);
     assert.equal(first.nextCursor, "REQ-0002");
     const second = await human.listItems({ type: "requirement", limit: 2, cursor: first.nextCursor });
-    assert.deepEqual(second.items.map((item) => item.id), ["REQ-0003"]);
+    assert.deepEqual(second.items.map((item) => item.id), ["REQ-0003", "REQ-0004"]);
     assert.equal(second.nextCursor, null);
   });
 
@@ -109,9 +109,9 @@ describe("core", () => {
   test("search hides rejected", async () => {
     const { agentA, human } = await setup();
     await agentA.createItem(requirement({ title: "Zebra crossing rule" }));
-    await human.transition("REQ-0004", { action: "reject", rationale: "Out of scope" });
+    await human.transition("REQ-0005", { action: "reject", rationale: "Out of scope" });
     assert.deepEqual((await human.search({ q: "zebra" })).results, []);
-    assert.equal((await human.search({ q: "zebra", status: "rejected" })).results[0].id, "REQ-0004");
+    assert.equal((await human.search({ q: "zebra", status: "rejected" })).results[0].id, "REQ-0005");
   });
 
   test("search rejects empty q", async () => {
@@ -122,13 +122,13 @@ describe("core", () => {
   test("human create starts draft", async () => {
     const { human } = await setup();
     const { result, writes, auditRecord } = await human.createItem(requirement());
-    assert.equal(result.item.id, "REQ-0004");
+    assert.equal(result.item.id, "REQ-0005");
     assert.equal(result.item.status, "draft");
     assert.equal(result.item.source, "human");
     assert.equal(result.item.version, 1);
     assert.deepEqual(writes, [
       { path: ".spec/project.json", action: "update" },
-      { path: ".spec/items/requirement/REQ-0004.json", action: "create" }
+      { path: ".spec/items/requirement/REQ-0005.json", action: "create" }
     ]);
     assert.equal(auditRecord.operation, "item.create");
   });
@@ -180,12 +180,12 @@ describe("core", () => {
     const { dir, human } = await setup();
     const before = await snapshotSpec(dir);
     const dry = await human.createItem(requirement(), { dryRun: true });
-    assert.equal(dry.result.item.id, "REQ-0004");
+    assert.equal(dry.result.item.id, "REQ-0005");
     assert.equal(dry.auditRecord, null);
     assert.equal(dry.writes.length, 2);
     assert.deepEqual(await snapshotSpec(dir), before);
     const real = await human.createItem(requirement());
-    assert.equal(real.result.item.id, "REQ-0004");
+    assert.equal(real.result.item.id, "REQ-0005");
   });
 
   test("agent without read", async () => {
@@ -229,7 +229,7 @@ describe("idempotency", () => {
     const second = await human.createItem(requirement(), { idempotencyKey: "k1" });
     assert.deepEqual(second, first);
     assert.equal(await auditCount(dir), 1);
-    assert.equal((await human.listItems({ type: "requirement" })).items.length, 4);
+    assert.equal((await human.listItems({ type: "requirement" })).items.length, 5);
   });
 
   test("same key different payload", async () => {
@@ -278,7 +278,7 @@ describe("idempotency", () => {
     await human.createItem(requirement(), { idempotencyKey: "k1" });
     await unlink(join(dir, ".spec", ".cache", "idempotency.json"));
     const { result } = await human.createItem(requirement({ title: "Next" }), { idempotencyKey: "k3" });
-    assert.equal(result.item.id, "REQ-0005");
+    assert.equal(result.item.id, "REQ-0006");
   });
 });
 
@@ -288,7 +288,7 @@ describe("links", () => {
   test("human link with evidence is approved", async () => {
     const { human } = await setup();
     const { result, auditRecord } = await human.createLink(input);
-    assert.equal(result.link.id, "LINK-0005");
+    assert.equal(result.link.id, "LINK-0008");
     assert.equal(result.link.status, "approved");
     assert.equal(auditRecord.operation, "link.create");
   });
@@ -329,17 +329,17 @@ describe("links", () => {
     const { dir, agentA } = await setup();
     await rejectsWith(agentA.removeLink("LINK-0001"), "PERMISSION_DENIED");
     await agentA.createLink(input);
-    const { writes, auditRecord } = await agentA.removeLink("LINK-0005");
-    assert.deepEqual(writes, [{ path: ".spec/links/LINK-0005.json", action: "delete" }]);
+    const { writes, auditRecord } = await agentA.removeLink("LINK-0008");
+    assert.deepEqual(writes, [{ path: ".spec/links/LINK-0008.json", action: "delete" }]);
     assert.equal(auditRecord.operation, "link.remove");
-    await rejectsWith(readFile(join(dir, ".spec", "links", "LINK-0005.json")), "ENOENT");
+    await rejectsWith(readFile(join(dir, ".spec", "links", "LINK-0008.json")), "ENOENT");
   });
 
   test("approve link", async () => {
     const { agentA, human } = await setup();
     await agentA.createLink(input);
-    await rejectsWith(agentA.transitionLink("LINK-0005", { action: "approve", rationale: "ok" }), "HUMAN_APPROVAL_REQUIRED");
-    const { result, auditRecord } = await human.transitionLink("LINK-0005", { action: "approve", rationale: "Checked", evidence: ["EVD-0001"] });
+    await rejectsWith(agentA.transitionLink("LINK-0008", { action: "approve", rationale: "ok" }), "HUMAN_APPROVAL_REQUIRED");
+    const { result, auditRecord } = await human.transitionLink("LINK-0008", { action: "approve", rationale: "Checked", evidence: ["EVD-0001"] });
     assert.equal(result.link.status, "approved");
     assert.equal(result.link.version, 2);
     assert.equal(auditRecord.operation, "link.transition");
@@ -412,7 +412,7 @@ describe("evidence", () => {
   test("code evidence", async () => {
     const { human } = await setup();
     const { result, auditRecord } = await human.addEvidence(code("src/transactions.js", 1));
-    assert.equal(result.item.id, "EVD-0004");
+    assert.equal(result.item.id, "EVD-0007");
     assert.equal(result.item.status, "approved");
     assert.equal(result.item.contentHash, sha(transactionsLine));
     assert.equal(result.item.excerpt, transactionsLine);
@@ -426,7 +426,7 @@ describe("evidence", () => {
     const file = join(dir, "src", "transactions.js");
     await writeFile(file, (await readFile(file, "utf8")).replace(/\n/g, "\r\n"));
     const again = await human.addEvidence(code("src/transactions.js", 1));
-    assert.equal(again.result.item.id, "EVD-0004");
+    assert.equal(again.result.item.id, "EVD-0007");
     assert.equal(again.result.deduplicated, true);
     assert.deepEqual(again.writes, []);
   });
@@ -518,10 +518,10 @@ describe("evidence", () => {
   test("attach to an item", async () => {
     const { agentA } = await setup();
     await agentA.createItem(requirement());
-    const { result, writes } = await agentA.addEvidence({ ...code("src/membership.js", 8, 11), attachTo: "REQ-0004" });
+    const { result, writes } = await agentA.addEvidence({ ...code("src/membership.js", 8, 11), attachTo: "REQ-0005" });
     assert.equal(result.item.id, "EVD-0003");
-    assert.deepEqual(writes, [{ path: ".spec/items/requirement/REQ-0004.json", action: "update" }]);
-    assert.ok((await agentA.getItem("REQ-0004")).item.evidence.includes("EVD-0003"));
+    assert.deepEqual(writes, [{ path: ".spec/items/requirement/REQ-0005.json", action: "update" }]);
+    assert.ok((await agentA.getItem("REQ-0005")).item.evidence.includes("EVD-0003"));
     await rejectsWith(agentA.addEvidence({ ...code("src/membership.js", 1), attachTo: "REQ-0001" }), "INVALID_TRANSITION");
   });
 });
@@ -578,7 +578,7 @@ describe("doctor", () => {
     await writeFile(projectFile, stableStringify(project));
     const result = check(await human.doctor(), "counters");
     assert.equal(result.ok, false);
-    assert.deepEqual(result.details.counters, [{ prefix: "REQ", counter: 1, maxInUse: 3 }]);
+    assert.deepEqual(result.details.counters, [{ prefix: "REQ", counter: 1, maxInUse: 4 }]);
   });
 
   test("stale lock", async () => {
@@ -627,7 +627,7 @@ describe("doctor", () => {
 describe("later methods", () => {
   test("later methods are stubs", async () => {
     const { human } = await setup();
-    await rejectsWith(human.sync(), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 014"));
+    await rejectsWith(human.impact(), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 016"));
     await rejectsWith(human.buildContext({}), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 015"));
   });
 });

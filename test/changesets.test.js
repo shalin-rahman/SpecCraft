@@ -36,7 +36,7 @@ const updateOp = (statement, baseVersion = 2) => ({ op: "update", target: "REQ-0
 test("draft updates in place", async () => {
   const { human } = await setup();
   await human.createItem(requirement());
-  const { result, auditRecord } = await human.updateItem("REQ-0004", { title: "New" });
+  const { result, auditRecord } = await human.updateItem("REQ-0005", { title: "New" });
   assert.equal(result.changeset, null);
   assert.equal(result.item.title, "New");
   assert.equal(result.item.version, 2);
@@ -46,13 +46,13 @@ test("draft updates in place", async () => {
 test("agent edits only its own", async () => {
   const { agentA, human } = await setup();
   await human.createItem(requirement());
-  await rejectsWith(agentA.updateItem("REQ-0004", { title: "Mine now" }), "PERMISSION_DENIED");
+  await rejectsWith(agentA.updateItem("REQ-0005", { title: "Mine now" }), "PERMISSION_DENIED");
 });
 
 test("read-only patch field", async () => {
   const { human } = await setup();
   await human.createItem(requirement());
-  await rejectsWith(human.updateItem("REQ-0004", { status: "approved" }), "VALIDATION_FAILED",
+  await rejectsWith(human.updateItem("REQ-0005", { status: "approved" }), "VALIDATION_FAILED",
     (error) => assert.equal(field(error).rule, "consistency"));
 });
 
@@ -150,17 +150,17 @@ test("apply create and link", async () => {
     title: "Add officer list", rationale: "Officers asked for it",
     operations: [
       { op: "create", item: requirement({ evidence: ["EVD-0001"] }) },
-      { op: "link", link: { from: "REQ-0001", to: "REQ-0004", type: "depends-on", evidence: ["EVD-0001"] } }
+      { op: "link", link: { from: "REQ-0001", to: "REQ-0005", type: "depends-on", evidence: ["EVD-0001"] } }
     ]
   });
   const { result, auditRecord } = await human.applyChangeset("CS-0001");
-  assert.deepEqual(result.created, ["REQ-0004", "LINK-0005"]);
-  assert.deepEqual(auditRecord.details.created, ["REQ-0004", "LINK-0005"]);
-  const { item } = await human.getItem("REQ-0004");
+  assert.deepEqual(result.created, ["REQ-0005", "LINK-0008"]);
+  assert.deepEqual(auditRecord.details.created, ["REQ-0005", "LINK-0008"]);
+  const { item } = await human.getItem("REQ-0005");
   assert.equal(item.status, "approved");
   assert.equal(item.reviews.at(-1).verdict, "approve");
   assert.equal(item.reviews.at(-1).comment, "Officers asked for it");
-  assert.equal((await human.getLink("LINK-0005")).link.status, "approved");
+  assert.equal((await human.getLink("LINK-0008")).link.status, "approved");
 });
 
 test("create op needs evidence", async () => {

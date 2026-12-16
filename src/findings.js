@@ -110,8 +110,9 @@ function differs(item, fields) {
 }
 
 // ctx: { now, actor, store, nextId }. scope: { detectors: string[], targets: string[] | null } (null = whole store).
+// `run` names the caller in the auto-resolve rationale (review, sync).
 // Returns counts, `findings` ([{ item, change }] for every draft not suppressed), `files` and `index`.
-export async function recordFindings(ctx, drafts, { scope } = {}) {
+export async function recordFindings(ctx, drafts, { scope, run = "review" } = {}) {
   const detectors = new Set(scope?.detectors ?? []);
   const scopeTargets = scope?.targets === null || scope?.targets === undefined ? null : new Set(scope.targets);
   const stored = await ctx.store.listItems({ type: "finding" });
@@ -165,7 +166,7 @@ export async function recordFindings(ctx, drafts, { scope } = {}) {
     const inScope = (target) => (scopeTargets ? scopeTargets.has(target) : !target.startsWith("doc:"));
     if (!finding.targets.every(inScope)) continue;
     const item = nextVersion(ctx, finding, {
-      state: "resolved", resolution: "fixed", resolutionRationale: `Not detected by review run at ${ctx.now}`
+      state: "resolved", resolution: "fixed", resolutionRationale: `Not detected by ${run} run at ${ctx.now}`
     }, "resolve", { actor: SYSTEM_ACTOR, note: "fixed" });
     files.push({ kind: "item", value: item, expectedVersion: finding.version, action: "update" });
     resolved.push(item);

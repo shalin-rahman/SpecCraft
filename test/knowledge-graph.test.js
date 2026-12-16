@@ -23,6 +23,12 @@ test("validates typed graph nodes, relationships, and endpoints", () => {
   }), /Duplicate knowledge edge/);
 });
 
+test("accepts new item node types", () => {
+  for (const type of ["entity", "actor", "data-contract", "clarification"]) {
+    assert.equal(createKnowledgeNode({ id: `${type}-1`, type }).type, type);
+  }
+});
+
 test("traverses deterministic paths and preserves relationship evidence", () => {
   const graph = createKnowledgeGraph({
     revision: "r1",

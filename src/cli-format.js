@@ -148,7 +148,21 @@ function reverseRows(value, { dryRun }) {
   return rows;
 }
 
+// Spec 014: one row per requirement and undocumented entry, then the counts.
+function comparisonRows(report, { dryRun = false } = {}) {
+  const rows = report.requirements.map((result) => `${result.id}  ${result.class}  ${result.severity}` +
+    `${result.reasons.length ? `  ${result.reasons.join(",")}` : ""}${result.uncertain ? "  (uncertain)" : ""}`);
+  for (const entry of report.undocumented) rows.push(`undocumented  ${entry.severity}  ${entry.code}${entry.uncertain ? "  (uncertain)" : ""}`);
+  const counts = report.summary;
+  rows.push(`${dryRun ? "dry run: " : ""}${counts.covered} covered, ${counts.partial} partial, ${counts.missing} missing, ${counts.contradiction} contradiction, ` +
+    `${counts.stale} stale, ${counts.unverifiable} unverifiable, ${counts.undocumented} undocumented`);
+  for (const diagnostic of report.diagnostics) rows.push(`note: ${diagnostic.code}${diagnostic.message ? `: ${diagnostic.message}` : ""}`);
+  return rows;
+}
+
 const FORMATS = {
+  sync: (value, options) => lines(comparisonRows(value.result, options)),
+  verify: (value) => lines([...comparisonRows(value.report), `worst ${value.worst}, fail-on ${value.failOn}: ${value.failed ? "failed" : "passed"}`]),
   review: (value, options) => lines(reviewRows(value, options)),
   reverse: (value, options) => lines(reverseRows(value, options)),
   validate: (value) => {

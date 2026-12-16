@@ -2,7 +2,7 @@
 
 **Feature Branch**: `014-spec-vs-code`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-16. Plan decisions 3 and 9 still need the owner's confirmation; T013 (MCP, waits for 011) and T014 (labelled sets, wait for 019) are open
 **Scope**: [product scope](../../docs/product-scope.md) capability 014; covers FR-013, FR-014 and FR-022 of the Product Specification; proves AC-07.
 
 ## Summary

@@ -109,11 +109,11 @@ describe("service transitions", () => {
   test("AC-12 non-human approve writes nothing", async () => {
     const { dir, agentA } = await setup();
     const { result } = await agentA.createItem(requirement());
-    assert.equal(result.item.id, "REQ-0004");
+    assert.equal(result.item.id, "REQ-0005");
     assert.equal(result.item.status, "proposed");
     const before = await snapshotSpec(dir);
     const count = await auditCount(dir);
-    await rejectsWith(agentA.transition("REQ-0004", { action: "approve", rationale: "ok", evidence: ["EVD-0001"] }), "HUMAN_APPROVAL_REQUIRED");
+    await rejectsWith(agentA.transition("REQ-0005", { action: "approve", rationale: "ok", evidence: ["EVD-0001"] }), "HUMAN_APPROVAL_REQUIRED");
     assert.deepEqual(await snapshotSpec(dir), before);
     assert.equal(await auditCount(dir), count);
   });
@@ -121,7 +121,7 @@ describe("service transitions", () => {
   test("human approves with evidence", async () => {
     const { dir, agentA, human } = await setup();
     await agentA.createItem(requirement());
-    const { result, auditRecord } = await human.transition("REQ-0004", { action: "approve", rationale: "Matches docs", evidence: ["EVD-0001"] });
+    const { result, auditRecord } = await human.transition("REQ-0005", { action: "approve", rationale: "Matches docs", evidence: ["EVD-0001"] });
     assert.equal(result.item.status, "approved");
     assert.equal(result.item.version, 2);
     assert.ok(result.item.evidence.includes("EVD-0001"));
@@ -133,25 +133,25 @@ describe("service transitions", () => {
   test("approve without evidence", async () => {
     const { human } = await setup();
     await human.createItem(requirement());
-    await human.transition("REQ-0004", { action: "propose" });
-    await rejectsWith(human.transition("REQ-0004", { action: "approve", rationale: "ok" }), "EVIDENCE_REQUIRED");
+    await human.transition("REQ-0005", { action: "propose" });
+    await rejectsWith(human.transition("REQ-0005", { action: "approve", rationale: "ok" }), "EVIDENCE_REQUIRED");
   });
 
   test("approve with rejected evidence only", async () => {
     const { agentA, human } = await setup();
     const { result } = await agentA.addEvidence({ kind: "code", locator: { path: "src/routes.js", startLine: 6, endLine: 6 } });
-    assert.equal(result.item.id, "EVD-0004");
-    await human.transition("EVD-0004", { action: "reject", rationale: "Wrong route" });
+    assert.equal(result.item.id, "EVD-0007");
+    await human.transition("EVD-0007", { action: "reject", rationale: "Wrong route" });
     await human.createItem(requirement());
-    await human.transition("REQ-0004", { action: "propose" });
-    await rejectsWith(human.transition("REQ-0004", { action: "approve", rationale: "ok", evidence: ["EVD-0004"] }), "EVIDENCE_REQUIRED");
+    await human.transition("REQ-0005", { action: "propose" });
+    await rejectsWith(human.transition("REQ-0005", { action: "approve", rationale: "ok", evidence: ["EVD-0007"] }), "EVIDENCE_REQUIRED");
   });
 
   test("approve with missing evidence id", async () => {
     const { dir, agentA, human } = await setup();
     await agentA.createItem(requirement());
     const before = await snapshotSpec(dir);
-    await rejectsWith(human.transition("REQ-0004", { action: "approve", rationale: "ok", evidence: ["EVD-0099"] }), "NOT_FOUND",
+    await rejectsWith(human.transition("REQ-0005", { action: "approve", rationale: "ok", evidence: ["EVD-0099"] }), "NOT_FOUND",
       (error) => assert.equal(error.details.id, "EVD-0099"));
     assert.deepEqual(await snapshotSpec(dir), before);
   });
@@ -159,11 +159,11 @@ describe("service transitions", () => {
   test("check order", async () => {
     const { agentA, human } = await setup();
     await human.createItem(requirement());
-    await rejectsWith(agentA.transition("REQ-0004", { action: "approve", rationale: "ok" }), "HUMAN_APPROVAL_REQUIRED");
-    await rejectsWith(human.transition("REQ-0004", { action: "approve", rationale: "ok" }), "INVALID_TRANSITION");
-    await human.transition("REQ-0004", { action: "propose" });
-    await rejectsWith(human.transition("REQ-0004", { action: "approve", rationale: "" }), "EVIDENCE_REQUIRED");
-    await rejectsWith(human.transition("REQ-0004", { action: "approve", rationale: "", evidence: ["EVD-0001"] }), "RATIONALE_REQUIRED");
+    await rejectsWith(agentA.transition("REQ-0005", { action: "approve", rationale: "ok" }), "HUMAN_APPROVAL_REQUIRED");
+    await rejectsWith(human.transition("REQ-0005", { action: "approve", rationale: "ok" }), "INVALID_TRANSITION");
+    await human.transition("REQ-0005", { action: "propose" });
+    await rejectsWith(human.transition("REQ-0005", { action: "approve", rationale: "" }), "EVIDENCE_REQUIRED");
+    await rejectsWith(human.transition("REQ-0005", { action: "approve", rationale: "", evidence: ["EVD-0001"] }), "RATIONALE_REQUIRED");
   });
 
   test("agent approve on missing id returns HUMAN_APPROVAL_REQUIRED", async () => {
@@ -182,24 +182,24 @@ describe("service transitions", () => {
   test("human approves own item", async () => {
     const { human } = await setup();
     await human.createItem(requirement({ evidence: ["EVD-0001"] }));
-    await human.transition("REQ-0004", { action: "propose" });
-    const { result } = await human.transition("REQ-0004", { action: "approve", rationale: "Mine and correct" });
+    await human.transition("REQ-0005", { action: "propose" });
+    const { result } = await human.transition("REQ-0005", { action: "approve", rationale: "Mine and correct" });
     assert.equal(result.item.status, "approved");
   });
 
   test("agent proposes own draft only", async () => {
     const { agentA, human } = await setup();
     await human.createItem(requirement());
-    await rejectsWith(agentA.transition("REQ-0004", { action: "propose" }), "PERMISSION_DENIED");
+    await rejectsWith(agentA.transition("REQ-0005", { action: "propose" }), "PERMISSION_DENIED");
   });
 
   test("reject and rework", async () => {
     const { agentA, human } = await setup();
     await agentA.createItem(requirement());
-    const rejected = await human.transition("REQ-0004", { action: "reject", rationale: "Too vague" });
+    const rejected = await human.transition("REQ-0005", { action: "reject", rationale: "Too vague" });
     assert.equal(rejected.result.item.status, "rejected");
     assert.equal(rejected.result.item.reviews.at(-1).verdict, "reject");
-    const reworked = await agentA.transition("REQ-0004", { action: "rework" });
+    const reworked = await agentA.transition("REQ-0005", { action: "rework" });
     assert.equal(reworked.result.item.status, "draft");
   });
 
@@ -215,8 +215,8 @@ describe("service transitions", () => {
     await writeAgents(dir, { "agent-a": ["read", "propose", "review"] });
     await agentA.createItem(requirement());
     const before = await snapshotSpec(dir);
-    await rejectsWith(agentA.addReview("REQ-0004", { verdict: "approve", comment: "looks fine" }), "SELF_REVIEW_FORBIDDEN",
-      (error) => assert.deepEqual(error.details, { id: "REQ-0004", actor: "agent-a" }));
+    await rejectsWith(agentA.addReview("REQ-0005", { verdict: "approve", comment: "looks fine" }), "SELF_REVIEW_FORBIDDEN",
+      (error) => assert.deepEqual(error.details, { id: "REQ-0005", actor: "agent-a" }));
     assert.deepEqual(await snapshotSpec(dir), before);
   });
 
@@ -224,7 +224,7 @@ describe("service transitions", () => {
     const { dir, agentA, agentB } = await setup();
     await writeAgents(dir, { "agent-b": ["read", "propose", "review"] });
     await agentA.createItem(requirement());
-    const { result, auditRecord } = await agentB.addReview("REQ-0004", { verdict: "request-changes", comment: "Name the officers." });
+    const { result, auditRecord } = await agentB.addReview("REQ-0005", { verdict: "request-changes", comment: "Name the officers." });
     assert.equal(result.review.advisory, true);
     assert.equal(result.item.status, "proposed");
     assert.equal(result.item.version, 2);
@@ -234,16 +234,16 @@ describe("service transitions", () => {
   test("review needs permission", async () => {
     const { agentA, agentB } = await setup();
     await agentA.createItem(requirement());
-    await rejectsWith(agentB.addReview("REQ-0004", { verdict: "comment", comment: "hi" }), "PERMISSION_DENIED");
+    await rejectsWith(agentB.addReview("REQ-0005", { verdict: "comment", comment: "hi" }), "PERMISSION_DENIED");
   });
 
   test("history cap", async () => {
     const { human } = await setup();
     await human.createItem(requirement());
     for (let index = 0; index < 55; index += 1) {
-      await human.addReview("REQ-0004", { verdict: "comment", comment: `note ${index}` });
+      await human.addReview("REQ-0005", { verdict: "comment", comment: `note ${index}` });
     }
-    const { item } = await human.getItem("REQ-0004");
+    const { item } = await human.getItem("REQ-0005");
     assert.equal(item.history.length, 50);
     assert.equal(item.history.at(-1).version, 56);
   });

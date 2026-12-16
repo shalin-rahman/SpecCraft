@@ -1,0 +1,68 @@
+{
+  "capturedAt": "2026-11-27T10:00:00.000Z",
+  "confidence": 1,
+  "contentHash": "sha256:303497be4f375468cb976702fe4caf91a37f81e7fc82fc52f393d348b68151ae",
+  "createdAt": "2026-11-27T10:00:00.000Z",
+  "createdBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "evidence": [],
+  "excerpt": "export function createTransaction(member, amount) {\n  if (!ALLOWED_STATES.includes(member.state)) throw new Error(\"Member cannot transact\");\n  if (amount <= 0) throw new Error(\"Amount must be positive\");\n  return { memberId: member.id, amount };\n}",
+  "history": [
+    {
+      "action": "create",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 1
+    },
+    {
+      "action": "approve",
+      "actor": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "at": "2026-11-27T10:00:00.000Z",
+      "changeset": null,
+      "version": 2
+    }
+  ],
+  "id": "EVD-0005",
+  "kind": "code",
+  "locator": {
+    "endLine": 7,
+    "path": "src/transactions.js",
+    "startLine": 3,
+    "symbol": "createTransaction"
+  },
+  "reviews": [
+    {
+      "advisory": false,
+      "at": "2026-11-27T10:00:00.000Z",
+      "comment": "Fixture approval",
+      "reviewer": {
+        "id": "fixture-owner",
+        "kind": "human"
+      },
+      "verdict": "approve"
+    }
+  ],
+  "source": "human",
+  "statement": "export function createTransaction(member, amount) {\n  if (!ALLOWED_STATES.includes(member.state)) throw new Error(\"Member cannot transact\");\n  if (amount <= 0) throw new Error(\"Amount must be positive\");\n  return { memberId: member.id, amount };\n}",
+  "status": "approved",
+  "tags": [
+    "membership"
+  ],
+  "title": "src/transactions.js:3-7",
+  "type": "evidence",
+  "updatedAt": "2026-11-27T10:00:00.000Z",
+  "updatedBy": {
+    "id": "fixture-owner",
+    "kind": "human"
+  },
+  "version": 2
+}

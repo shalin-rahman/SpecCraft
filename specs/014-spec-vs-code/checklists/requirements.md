@@ -25,3 +25,5 @@
 - [x] Fixture extension matches the 008 fixture: no reused IDs, valid code refs, `expected.json` updated (tasks T001)
 - [ ] Owner confirms plan decisions 3 (H1 to a `code:` ref) and 9 (fixture extension), marked Open
 - [ ] Labelled sets reviewed by a person before the SC-003 numbers are reported
+- [ ] `req-to-impl` and `req-to-test` labelled sets drafted (tasks T014): open 2026-12-16, because spec 019's set format and scorer are not built
+- [x] Implemented 2026-12-16: AC-07 outcomes, SC-002, SC-004 and SC-005 pass in `npm test` (610 of 610)

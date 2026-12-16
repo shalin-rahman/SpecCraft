@@ -52,12 +52,14 @@ describe("cli review", () => {
 
   test("validate writes nothing", () => withFixture(async (cwd) => {
     const before = await snapshotSpec(cwd);
+    // The fixture holds REQ-0004, which contradicts REQ-0001 (spec 014), so a store-wide review finds a high finding.
     const result = await runCli(["validate"], { cwd });
-    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.equal(result.code, 10, result.stdout + result.stderr);
+    assert.match(result.stdout, /contradiction {2}REQ-0001, REQ-0004/);
     assert.match(result.stdout, /^dry run: /m);
     assert.deepEqual(await findingFiles(cwd), []);
     assert.deepEqual(await snapshotSpec(cwd), before);
-    assert.equal((await runCli(["validate", "--fail-on", "low"], { cwd })).code, 10);
+    assert.equal((await runCli(["validate", "--fail-on", "critical"], { cwd })).code, 0);
   }));
 
   test("findings lists and filters", () => withFixture(async (cwd) => {

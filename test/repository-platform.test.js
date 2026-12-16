@@ -15,10 +15,22 @@ test("scans a stable lexical subset before enforcing the file cap", async () => 
     const first = await scanRepository(root);
     const second = await scanRepository(root);
     assert.equal(first.files.length, 2000);
+    assert.equal(first.truncated, true);
     assert.equal(first.files[0].path, "file-0000.js");
     assert.equal(first.files.at(-1).path, "file-1999.js");
     assert.deepEqual(second.files.map((file) => file.path), first.files.map((file) => file.path));
     assert.equal(second.revision, first.revision);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an uncapped scan is not truncated", async () => {
+  const root = await mkdtemp(join(tmpdir(), "speccraft-scan-"));
+  try {
+    await writeFile(join(root, "a.js"), "export const a = 1;");
+    await writeFile(join(root, "notes.md"), "not scanned");
+    assert.equal((await scanRepository(root)).truncated, false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

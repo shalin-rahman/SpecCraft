@@ -226,3 +226,22 @@ One per non-dry-run `sync`:
 ```
 
 Field names follow the 008 data model §6 audit record (`operation`, `target`, `summary` string, `details` object). Written through spec 008's audit append; `sequence`, `hash` and `previousHash` are set there.
+
+## Implementation notes (2026-12-16)
+
+Settled while building, where this file was silent or could not work as written:
+
+- **Undocumented route findings.** A route ref such as `code:src/routes.js#POST /members/:id/reopen` has a space and a colon, which `CODE_REF_PATTERN` rejects, so a finding cannot target it. Such a finding targets the route's file (`code:src/routes.js`) and uses `fingerprintKey` `undocumented:<route ref>`, so each route keeps its own finding. This follows spec 013, which links route candidates to the file for the same reason. The report keeps the full route ref. The message for a route is `"Route <METHOD> <path> is not linked to any spec item."`
+- **`compareSpecToCode` inputs.** It also takes `symbols` and `routes` (the evidence provider's facts, for `exported`, line ranges and language) and `storeRevision`. Without `symbols` or `routes` it falls back to code-graph nodes. `createComparisonContext` is exported for tests.
+- **`matchClause(clause, codeTerms, threshold = 0.6)`.** The optional threshold lets the report setting drive matching.
+- **`extractTerms(text, { code: true })`** keeps stopwords. Code text is only searched, never matched as a clause.
+- **Confidence.** `contradiction` uses the highest confidence among its own contradiction entries. Every other class uses 0.8, capped at 0.6 when all implementing code is Python.
+- **Stale reasons.** A `stale` result has `reasons` `evidence-changed`, `endpoint-missing` or both.
+- **H2** also accepts `=` between the term and the value (`balance = 0`, as RULE-0001 writes it), besides `is`, `equals` and `==`.
+- **Truncation.** `scanRepository` now returns `truncated: true` when it leaves a supported file out at its 2,000-file cap (an added field; nothing else changes). `settings.scan.maxFiles` is not read by the scanner yet. A finding severity of `none`, which a truncated scan can give an undocumented entry, is stored as `info`.
+- **Finding messages.** A `partial` message ends with `" No approved test link."` when `no-test` is a reason. A `contradiction` result gives one finding per contradiction it owns (H1 as the `from` end, or H2), not per listed one. `stale` joins `"Evidence <id> no longer matches the code."` and `"Linked code <ref> no longer exists."` sentences.
+- **Auto-resolve text.** `recordFindings` takes `run` (default `review`); sync passes `sync`, so a resolved finding says `Not detected by sync run at …`.
+- **`sync(input, options)`.** Options come as the second argument (CLI) or as `dryRun` and `idempotencyKey` inside the input (product scope §6.6). `writes` keeps the service's `{ path, action }` entries; the verification cache is listed as `.spec/.cache/verification.json` with action `update`.
+- **`buildSpecGraph`** takes an optional `verification` map of item ID to state. A link whose item end exists but is filtered out by `includeStatuses` is dropped without a diagnostic. A link that repeats a code-graph edge replaces it.
+- **Report entries.** Undocumented entries also carry `name`. Candidates are `{ link, code }` for proposed links and `{ code, score }` for symbols.
+- **Fixture fallout.** Adding REQ-0004, EVD-0004 to EVD-0006 and LINK-0005 to LINK-0007 shifts the next IDs that spec 009, 010 and 012 tests create (REQ-0005, EVD-0007, LINK-0008), and a store-wide `review`/`validate` on the fixture now finds the REQ-0001/REQ-0004 contradiction (high). Those tests were updated. The spec 013 helper `expectedReverse` now counts evidence that `reverse` reuses (EVD-0006 matches the test candidate's lines).
