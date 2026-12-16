@@ -141,7 +141,8 @@ function reviewRows(value, { dryRun }) {
 
 function reverseRows(value, { dryRun }) {
   const { candidates, skipped } = value.result;
-  const rows = candidates.map((candidate) => `${candidate.id}  ${candidate.type}  ${candidate.confidence}  ${candidate.key}`);
+  const rows = candidates.map((candidate) => `${candidate.id}  ${candidate.type}  ${candidate.confidence}  ${candidate.key}` +
+    (candidate.rejectedBefore?.length ? `  (replaces ${candidate.rejectedBefore.join(", ")})` : ""));
   for (const skip of skipped) rows.push(`skip  ${skip.reason}  ${skip.key}${skip.by.length ? `  (${skip.by.join(", ")})` : ""}`);
   rows.push(`${dryRun ? "dry run: " : ""}${candidates.length} created, ${skipped.length} skipped`);
   return rows;

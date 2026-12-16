@@ -129,7 +129,7 @@ On `token create` and `token revoke`, `--actor` names the actor that gets or los
 | `validate` | `--fail-on <sev>` (default `high`) | `doctor()` then `reviewSpec({}, { dryRun: true })`; §7 | 012 |
 | `findings` | `--state`, `--severity`, `--category`, `--target`, `--limit`, `--cursor` | `listFindings({...})` | 012 |
 | `findings resolve <FIND-id>` | `--resolution fixed\|accepted-risk\|false-positive`, `--rationale` | `resolveFinding(id, { resolution, rationale }, opts)` | 012 |
-| `reverse [paths…]` | `--kinds route,function,test` | `reverse({ paths, kinds }, opts)` | 013 |
+| `reverse [paths…]` | `--kinds route,function,test,guard` | `reverse({ paths, kinds }, opts)` | 013 |
 | `sync` | `--full`, `--paths a,b` | `sync({ paths, full, dryRun, idempotencyKey })` | 014 |
 | `verify` | `--fail-on <sev>` (default `high`) | `verify({ failOn })`; exit 10 when `failed` | 014 |
 | `trace <id>` | `--depth <n>` (default 3) | `trace(id, { depth })` | 016 |

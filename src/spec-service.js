@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { can, loadAgents, requirePermission } from "./agent-permissions.js";
-import { BabelEvidenceProvider } from "./evidence-provider.js";
+import { BabelEvidenceProvider, lineRangeHash } from "./evidence-provider.js";
 import { FINDINGS_INDEX, recordFindings } from "./findings.js";
 import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
 import { resolveInsideRoot } from "./path-guard.js";
@@ -1042,7 +1042,7 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     if (!Number.isInteger(endLine) || endLine < startLine) throw invalid("endLine", "min", "must be an integer >= startLine");
     if (endLine > lines.length) throw invalid("endLine", "max", `must be at most ${lines.length}`);
     const located = lines.slice(startLine - 1, endLine).join("\n");
-    return { relative, located, contentHash: `sha256:${sha256Hex(located)}` };
+    return { relative, located, contentHash: lineRangeHash(text, startLine, endLine) };
   }
 
   function evidenceSource(kind) {
@@ -1476,7 +1476,10 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
     const oversize = new Set(facts.scan.files.filter((file) => file.bytes > limit).map((file) => file.path));
     if (oversize.size === 0) return facts;
     const keep = (fact) => !oversize.has(fact.file);
-    return { ...facts, symbols: facts.symbols.filter(keep), routes: facts.routes.filter(keep), tests: facts.tests.filter(keep) };
+    return {
+      ...facts, symbols: facts.symbols.filter(keep), routes: facts.routes.filter(keep), tests: facts.tests.filter(keep),
+      guards: (facts.guards ?? []).filter(keep)
+    };
   }
 
   async function reverse(input = {}, rawOptions) {
@@ -1533,7 +1536,7 @@ export function createSpecService({ root, clock = () => new Date(), actor, fetch
           files.push({ kind: "link", value: link, expectedVersion: 0, action: "create" });
           links.push(linkId);
         }
-        candidates.push({ id, type: item.type, key: draft.key, confidence: item.confidence, linkId });
+        candidates.push({ id, type: item.type, key: draft.key, confidence: item.confidence, linkId, rejectedBefore: draft.rejectedBefore });
       }
 
       const result = { candidates, evidence, links, skipped: plan.skipped };

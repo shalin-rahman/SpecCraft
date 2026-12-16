@@ -1,7 +1,7 @@
 # Tasks: Brownfield candidates with evidence
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md)
-**Status**: Done 2026-12-16 except T010 (waits for 011) and T011 (waits for 019)
+**Status**: T001–T013 done 2026-12-16 except T010 (waits for 011) and T011 (waits for 019). Amendment A1 tasks T014–T020 done 2026-12-16.
 **Prerequisite**: spec 008, 009 and 010 tasks done (store, service with `ctx.captureEvidence`, `test/helpers/spec-fixture.js` with `copyFixture`, `snapshotSpec`, `FIXED_CLOCK`, `HUMAN`, `AGENT_A`, `writeAgents`; CLI command table and `test/helpers/cli.js`).
 
 Service tests use `createSpecService({ root: dir, clock: FIXED_CLOCK, actor })` on `const { dir, cleanup } = copyFixture()`.
@@ -123,3 +123,75 @@ Spec 014 tasks T001 (fixture extension) adds LINK-0006, `REQ-0003 contradicts co
 - [ ] T011 Time `reverse({})` on the spec 019 1k generated fixture when it exists. Check: under 10 seconds (SC-004). If 019 is not built yet, record this in [checklists/requirements.md](checklists/requirements.md) as still open. *Open 2026-12-16: the 019 fixture does not exist yet.*
 - [x] T012 Run `npm test`; all tests pass. Run `git diff --check`.
 - [x] T013 Tick [checklists/requirements.md](checklists/requirements.md) and set this spec's status to "Implemented, <date>".
+
+## Phase 6: Amendment A1 (guard rules, rejections that end when code changes)
+
+Plan decisions 14–17 are still open. These tasks follow them as written; if the owner changes one, change the named test first.
+
+### Fixture result with A1, worked out by hand
+
+Guards in the fixture (data model §4.5 table): `requestClosure` line 4, `closeMembership` line 9, `reopenMembership` line 14 (`src/membership.js`); `createTransaction` lines 4 and 5 (`src/transactions.js`). The `closeMembership` guard is `covered`, `by: ["RULE-0001"]` through LINK-0004 (REQ-0001 `implemented-in` `closeMembership`) and LINK-0001 (REQ-0001 `governed-by` RULE-0001). The other four become `rule` candidates, each with one evidence item (the `if` line) and one `implemented-in` link. Rule IDs come after all other candidates, so the first six candidates keep their IDs.
+
+A full run: 10 candidates (2 api, 3 requirement, 1 test-spec, 4 rule), 9 links, 10 new evidence items, 3 skips, 30 writes (`project.json`, 10 × (evidence, item), 9 links). After spec 014's LINK-0006 lands: 9 candidates, 8 links, 9 evidence items, 4 skips, 27 writes. LINK-0006 names a requirement, not a rule, so no guard outcome changes. `expectedReverse` must give both.
+
+- [x] T014 Record guards in `src/parser-adapter.js` (data model §1.1); add `guards: []` to the common parse result so Python and failed parses return an empty list. Tests in `test/parser-adapter.test.js`:
+  - › `guard single statement` → `export function f(x) {\n  if (x < 0) throw new RangeError("neg");\n}` → one guard: `id` `<file>#f@2`, `symbol` `f`, `line` 2, `endLine` 2, `condition` `x < 0`, `errorName` `RangeError`, `message` `neg`.
+  - › `guard block` → `if (!ok) {\n    throw new Error(\`no\`);\n  }` inside `function g` → `line` 2, `endLine` 4, `message` `no`.
+  - › `not guards` → an `if … throw … else …`; a block holding `log(); throw e;`; `if (a) return;` → no guards.
+  - › `method guard` → `class K { m(v) { if (!v) throw new Error("x"); } }` → `symbol` `K.m`.
+  - › `module level guard` → top-level `if (x) throw new Error("y");` → no guard.
+  - › `error shapes` → `throw err` → `errorName` null, `message` null; `throw Error("a")` → `errorName` `Error`, `message` `a`; ``throw new Error(`a ${b}`)`` → `message` null.
+  - › `fixture guards` → fixture `src/membership.js` gives guards on lines 4, 9, 14 with symbols `requestClosure`, `closeMembership`, `reopenMembership`; `src/transactions.js` gives lines 4 and 5 with conditions `!ALLOWED_STATES.includes(member.state)` and `amount <= 0`.
+  - › `python has no guards` → a `.py` file with `if x: raise ValueError()` → `guards` deep-equals `[]`.
+  - Existing parser tests pass unchanged.
+
+- [x] T015 Add `lineRangeHash` to `src/evidence-provider.js`, make `locateLines` in `src/spec-service.js` use it, and add `guards` and `contentHash` to `CodeFacts` (data model §2). Tests in `test/evidence-provider.test.js`:
+  - › `hash matches captureEvidence` → on a fixture copy, the `reopenMembership` symbol's `contentHash` equals the `contentHash` of the item HUMAN `addEvidence({ kind: "code", locator: { path: "src/membership.js", startLine: 13, endLine: 16 } })` stores (the path `captureEvidence` uses).
+  - › `hash ignores CRLF and trailing newline` → `lineRangeHash("a\r\nb\r\n", 1, 2)` equals `lineRangeHash("a\nb", 1, 2)`.
+  - › `guard facts` → fixture scan gives 5 guards, all `exported: true`, `isTest: false`, each with `contentHash` matching `^sha256:[0-9a-f]{64}$`.
+  - › `guard exported flag` → a guard in a non-exported `function h` has `exported: false`; a guard in `test/a.test.js` has `isTest: true`.
+  - › `paths filter guards` → `scan({ paths: ["src/transactions.js"] })` gives only the two `createTransaction` guards.
+  - Existing evidence tests in `test/brownfield.test.js` ("evidence lines", "evidence reused") pass unchanged.
+
+- [x] T016 Add the `guard` kind and guard → `rule` drafts to `src/reverse-engineer.js` (data model §4.5, §5, §6 guard column); export `guardText`. Tests in `test/reverse-engineer.test.js`, with hand-built facts and items:
+  - › `guard text` → `guardText("a  &&\n   b")` is `a && b`; `guardText('key !== "AKIAABCDEFGHIJKLMNOP"')` holds `[REDACTED]` and not `AKIA`.
+  - › `rule draft` → exported guard in `src/a.js`, symbol `doThing`, condition `x < 0`, `errorName` `RangeError`, `message` `neg` → `item.type` `rule`, `ruleKind` `validation`, `title` `neg`, `condition` `x < 0`, `consequence` `doThing throws RangeError: neg`, `exceptions` `[]`, confidence 0.3, `link` `{ to: "code:src/a.js#doThing", type: "implemented-in" }`, `evidence` `{ kind: "code", path: "src/a.js", startLine, endLine, symbol: "doThing" }`, key `rule|src/a.js#doThing if x < 0`.
+  - › `title and consequence fallbacks` → `message` null → title `Guard in Do thing`, consequence `doThing throws RangeError`; `errorName` null and `message` `m` → `doThing throws an error: m`; both null → `doThing throws an error`.
+  - › `secret in condition` → condition `token == "AKIAABCDEFGHIJKLMNOP"` → `condition`, `statement`, `key` hold `[REDACTED]`; no draft field contains `AKIA`.
+  - › `non-exported or test guard` → no draft and no skip.
+  - › `duplicate condition` → two guards in `doThing` with conditions `x < 0` and `x  <\n 0` (same after `guardText`) → one draft, one skip `duplicate-in-run`.
+  - › `exists rule` → a proposed reverse-engineered rule with condition `x < 0` that is `from` of a proposed link to `code:src/a.js#doThing` → skip `exists`, `by` that rule.
+  - › `covered by direct link` → a human approved rule linked (`from` or `to`) to `code:src/a.js#doThing` → skip `covered`, `by` that rule ID.
+  - › `covered through requirement` → REQ `implemented-in` `code:src/a.js#doThing` and REQ `governed-by` RULE (both approved, human) → `covered`, `by: [RULE id]`; with `constrained-by` instead → same; with the RULE link `rejected` → draft created.
+  - › `other reverse rule does not cover` → a reverse-engineered rule for condition `y` linked to `doThing` → the guard with condition `x < 0` still drafts.
+  - › `unsupported symbol` → symbol `a b` → skip `unsupported-name`.
+  - › `guard order` → facts of all four kinds, default `kinds` → rule drafts come after every test-spec draft.
+  - › `kinds guard only` → `kinds: ["guard"]` → only rule drafts; no skips for other kinds.
+
+- [x] T017 Apply data model §6.1 to `rejected-before` for all four kinds in `src/reverse-engineer.js`; return `rejectedBefore` on drafts. Tests in `test/reverse-engineer.test.js`:
+  - › `rejected unchanged blocks` → a rejected reverse-engineered requirement linked to `code:src/a.js#doThing`, whose evidence item has `kind: "code"`, `locator.path` `src/a.js` and `contentHash` equal to the fact's → skip `rejected-before`, `by` that ID.
+  - › `rejected changed comes back` → same, hash differs → one draft with `rejectedBefore: [that ID]`, no skip.
+  - › `rejected moved file` → evidence `locator.path` `src/old.js`, same hash → draft with `rejectedBefore`.
+  - › `rejected without code evidence holds` → the rejected item lists no evidence, or only a `human-note` → skip `rejected-before`.
+  - › `only blocking items in by` → two rejected items, one unchanged and one changed → skip `rejected-before`, `by` only the unchanged one.
+  - › `exists after change` → a changed rejected item plus a proposed reverse-engineered one for the same key → skip `exists`, not a draft.
+  - › `each kind` → one changed-rejected case each for route (API by method and path), test (test-spec by title and file) and guard (rule by condition and link) → a draft with `rejectedBefore`.
+  - › `rejected-before beats covered` (existing, T007) passes unchanged: the rejected API has no evidence, so it still blocks.
+
+- [x] T018 Service, fixture helper and CLI. In `src/spec-service.js` copy `rejectedBefore` into result candidates (`[]` when none). In `src/cli-format.js` append `  (replaces <IDs>)` to a candidate row when `rejectedBefore` is not empty. In `test/helpers/reverse-fixture.js` add the five guards to `FIXTURE_FACTS` and apply the guard `covered` rule (data model §6, rule 4 (a) and (b)) by hand, so totals match "Fixture result with A1" before and after spec 014. Tests:
+  - `test/brownfield.test.js`:
+    - › `AC-06 candidates with evidence` (existing) → passes with the new `expectedReverse` totals; every candidate result entry has `rejectedBefore: []`.
+    - › `guard candidates` → User Story 4 scenarios 1–3: the `requestClosure` rule has the title, condition, consequence and link in the spec; its evidence `locator` is `{ path: "src/membership.js", startLine: 4, endLine: 4, symbol: "requestClosure" }`; the `closeMembership` guard is skipped `covered`, `by: ["RULE-0001"]`; `createTransaction` gives two rule candidates.
+    - › `guard secret never stored` → add `src/keys.js` with `export function check(k) {\n  if (k !== "AKIAABCDEFGHIJKLMNOP") throw new Error("bad key");\n}`, run `reverse({ kinds: ["guard"] })` → the rule's `condition` holds `[REDACTED]`; no file under `.spec/` contains `AKIA`.
+    - › `rejected comes back after edit` → User Story 2 scenarios 3 and 4: HUMAN rejects the `reopenMembership` requirement; change line 15 of `src/membership.js` (`state: "ACTIVE"` → `state: "REOPENED"`); run → a new requirement candidate for that key with `rejectedBefore: [rejected ID]`; the rejected item file is byte-for-byte unchanged; run again → skip `exists`.
+    - › `rejection survives a move` → User Story 2 scenario 5: reject as above, insert two blank lines at the top of `src/membership.js`, run → skip `rejected-before`.
+    - › `rejected stays rejected` (existing) passes unchanged.
+    - › `kinds guard only` → `reverse({ kinds: ["guard"] })` → 4 `rule` candidates, 1 `covered` skip.
+    - › `bad kinds` (existing) → the `enum` message lists `guard`.
+  - `test/cli-reverse.test.js`:
+    - › `reverse guard kind` → `speccraft reverse --kinds guard --json` → 4 candidates.
+    - › `replaces shown` → after the reject-and-edit steps above, `speccraft reverse` (text output) prints a row that ends with `(replaces <rejected ID>)`.
+
+- [x] T019 Update contracts and docs: the 010 CLI row `--kinds route,function,test,guard` ([cli-commands.md](../010-cli/contracts/cli-commands.md) line 132); the 011 HTTP `/api/reverse` row says `kinds` takes the same four values and `ReverseResult` candidates carry `rejectedBefore` ([http-routes.md](../011-mcp-http-adapters/contracts/http-routes.md) line 65); [workspace-setup.md](../../docs/workspace-setup.md) line 56 and the 013 row of [product-scope.md](../../docs/product-scope.md) mention `rule` candidates from guards and that a rejection ends when the code behind it changes. Check: `grep -rn "route,function,test" specs docs` finds only the new four-kind form.
+
+- [x] T020 Run `npm test`; all tests pass. Run `git diff --check`. Tick the A1 lines in [checklists/requirements.md](checklists/requirements.md) and set the spec status to "Implemented, <date>, with amendment A1".

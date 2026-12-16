@@ -9,6 +9,7 @@ const commonResult = () => ({
   tests: [],
   calls: [],
   routes: [],
+  guards: [],
   diagnostics: []
 });
 
@@ -53,6 +54,23 @@ function routeTableEntry(node) {
   if (!ROUTE_METHODS.has(verb) || !path.value.startsWith("/")) return null;
   const handler = properties.get("handler");
   return { method: verb, path: path.value, handler: handler?.type === "Identifier" ? handler.name : null };
+}
+
+// The single `throw` of a guard's consequent, else null (spec 013 data model §1.1).
+function guardThrow(node) {
+  if (node.alternate) return null;
+  const { consequent } = node;
+  const only = consequent.type === "BlockStatement" && consequent.body.length === 1 ? consequent.body[0] : consequent;
+  return only.type === "ThrowStatement" ? only : null;
+}
+
+function errorShape({ argument }) {
+  if (argument?.type !== "NewExpression" && argument?.type !== "CallExpression") return { errorName: null, message: null };
+  const first = argument.arguments[0];
+  const message = first?.type === "StringLiteral" ? first.value
+    : first?.type === "TemplateLiteral" && first.expressions.length === 0 ? first.quasis[0].value.cooked ?? null
+      : null;
+  return { errorName: argument.callee.type === "Identifier" ? argument.callee.name : null, message };
 }
 
 function parseJavaScriptSource(file, language) {
@@ -192,6 +210,22 @@ function parseJavaScriptSource(file, language) {
       const routePath = args[0]?.type === "StringLiteral" ? args[0].value : null;
       if (routeMethod && typeof routePath === "string" && routePath.startsWith("/")) {
         addRoute({ method: routeMethod, path: routePath, handler: null }, node);
+      }
+    }
+    // currentSymbol is only set by functions and methods, so module-level guards are left out.
+    if (node.type === "IfStatement" && currentSymbol) {
+      const thrown = guardThrow(node);
+      if (thrown) {
+        const line = node.loc?.start.line ?? 1;
+        result.guards.push({
+          id: `${file.path}#${currentSymbol}@${line}`,
+          symbol: currentSymbol,
+          file: file.path,
+          line,
+          endLine: node.loc?.end.line ?? line,
+          condition: file.content.slice(node.test.start, node.test.end),
+          ...errorShape(thrown)
+        });
       }
     }
     if (node.type === "ObjectExpression") {

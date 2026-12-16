@@ -1,12 +1,13 @@
 // Spec 013 T009: the reverse command.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseJson, runCli } from "./helpers/cli.js";
 import { expectedReverse } from "./helpers/reverse-fixture.js";
-import { copyFixture } from "./helpers/spec-fixture.js";
+import { createSpecService } from "../src/spec-service.js";
+import { FIXED_CLOCK, HUMAN, copyFixture } from "./helpers/spec-fixture.js";
 
 async function withFixture(run) {
   const { dir, cleanup } = await copyFixture();
@@ -60,4 +61,25 @@ test("dry run", () => withFixture(async (dir) => {
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /dry run: \d+ created, \d+ skipped/);
   assert.deepEqual(await itemFiles(dir), before);
+}));
+
+test("reverse guard kind", () => withFixture(async (dir) => {
+  const result = await runCli(["reverse", "--kinds", "guard", "--json"], { cwd: dir });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(parseJson(result.stdout).result.candidates.length, 4);
+}));
+
+test("replaces shown", () => withFixture(async (dir) => {
+  const service = createSpecService({ root: dir, clock: FIXED_CLOCK, actor: HUMAN });
+  const first = await service.reverse({});
+  const key = "requirement|src/membership.js#reopenMembership";
+  const id = first.result.candidates.find((entry) => entry.key === key).id;
+  await service.transition(id, { action: "reject", rationale: "Not a requirement" });
+  const file = join(dir, "src", "membership.js");
+  await writeFile(file, (await readFile(file, "utf8")).replace("state: \"ACTIVE\", closedAt: null", "state: \"REOPENED\", closedAt: null"));
+
+  const result = await runCli(["reverse"], { cwd: dir });
+  assert.equal(result.code, 0, result.stderr);
+  const row = result.stdout.split(/\r?\n/).find((line) => line.includes(key) && line.startsWith("REQ-"));
+  assert.ok(row?.endsWith(`(replaces ${id})`), result.stdout);
 }));

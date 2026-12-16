@@ -62,7 +62,7 @@
 | POST | `/api/review` | | `{ paths?, ids?, llm? }` | 200 `{ result: ReviewRunResult, writes, auditRecord }` | 400 `PATH_OUTSIDE_ROOT`, 503 `PROVIDER_UNAVAILABLE` (only with `llm: true`) | `reviewSpec({ paths, ids, llm }, mutation)` |
 | GET | `/api/findings` | | `?state=open\|resolved\|all&severity=&category=&target=&limit=&cursor=` | 200 `{ findings, counts, nextCursor }` | 400 `VALIDATION_FAILED` (bad filter value) | `listFindings({ state, severity, category, target, limit, cursor })` |
 | POST | `/api/findings/:id/resolve` | `FIND-` | `{ resolution, rationale }`, resolution `fixed`, `accepted-risk` or `false-positive` | 200 `{ result: { item: finding }, writes, auditRecord }` | 404, 409 `INVALID_TRANSITION` (already resolved), 422 `RATIONALE_REQUIRED`, 403 `HUMAN_APPROVAL_REQUIRED` (accepted-risk or false-positive by an agent) | `resolveFinding(id, { resolution, rationale }, mutation)` |
-| POST | `/api/reverse` | | `{ paths?, kinds? }` | 200 `{ result: ReverseResult, writes, auditRecord }` | 400 `PATH_OUTSIDE_ROOT`, `VALIDATION_FAILED` | `reverse({ paths, kinds }, mutation)` |
+| POST | `/api/reverse` | | `{ paths?, kinds? }`, `kinds` any of `route`, `function`, `test`, `guard` | 200 `{ result: ReverseResult, writes, auditRecord }`; each of `result.candidates` carries `rejectedBefore` | 400 `PATH_OUTSIDE_ROOT`, `VALIDATION_FAILED` | `reverse({ paths, kinds }, mutation)` |
 | POST | `/api/sync` | | `{ paths?, full? }` | 200 `{ result: SyncReport, writes, auditRecord }` | 400 `PATH_OUTSIDE_ROOT` | `sync({ paths, full }, mutation)` |
 | POST | `/api/verify` | | `{ failOn? }`, `low\|medium\|high\|critical\|none`, default `high` | 200 `{ report, failOn, failed, worst }` | none | `verify({ failOn })` |
 

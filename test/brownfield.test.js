@@ -1,7 +1,7 @@
 // Spec 013 T008: the reverse service method on the membership-app fixture (AC-06).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { validateItem } from "../src/spec-schema.js";
 import { createSpecService } from "../src/spec-service.js";
@@ -42,6 +42,9 @@ test("AC-06 candidates with evidence", () => withFixture(async (dir) => {
   const fixtureExpected = JSON.parse(await readFile(join(dir, "expected.json"), "utf8"));
 
   assert.ok(result.candidates.length >= fixtureExpected.reverse.minCandidates);
+  assert.equal(result.candidates.length, expected.candidates);
+  assert.equal(result.skipped.length, expected.skips);
+  for (const candidate of result.candidates) assert.deepEqual(candidate.rejectedBefore, [], candidate.key);
   for (const [key, outcome] of expected.outcomes) {
     const candidate = result.candidates.find((entry) => entry.key === key);
     const skip = result.skipped.find((entry) => entry.key === key);
@@ -220,6 +223,7 @@ test("bad kinds", () => withFixture(async (dir) => {
     assert.deepEqual({ rule: field(error).rule, path: field(error).path }, { rule, path });
   }));
   await fails(["class"], "enum", "kinds[0]");
+  await assert.rejects(svc.reverse({ kinds: ["class"] }), (error) => field(error).message.includes("guard"));
   await fails([], "min", "kinds");
   await fails(["route", "route"], "unique", "kinds[1]");
 }));
@@ -275,4 +279,99 @@ test("evidence reused", () => withFixture(async (dir) => {
   const candidate = result.candidates.find((entry) => entry.key === REOPEN_ROUTE);
   assert.deepEqual((await svc.getItem(candidate.id)).item.evidence, [evidenceId]);
   assert.deepEqual(result.evidence.find((entry) => entry.id === evidenceId), { id: evidenceId, deduplicated: true });
+}));
+
+// ---------- amendment A1 (T018) ----------
+
+const REQUEST_GUARD = "rule|src/membership.js#requestClosure if member.state !== \"ACTIVE\"";
+const MEMBERSHIP = "src/membership.js";
+
+async function editFile(dir, path, change) {
+  const file = join(dir, path);
+  await writeFile(file, change((await readFile(file, "utf8")).replace(/\r\n/g, "\n")));
+}
+
+async function rejectReopen(svc) {
+  const first = await svc.reverse({});
+  const id = first.result.candidates.find((entry) => entry.key === REOPEN_FUNCTION).id;
+  await svc.transition(id, { action: "reject", rationale: "Not a requirement" });
+  return id;
+}
+
+test("guard candidates", () => withFixture(async (dir) => {
+  const svc = service(dir);
+  const { result } = await svc.reverse({});
+  const rules = result.candidates.filter((entry) => entry.type === "rule");
+  assert.equal(rules.length, 4);
+
+  const request = rules.find((entry) => entry.key === REQUEST_GUARD);
+  const { item } = await svc.getItem(request.id);
+  assert.equal(item.title, "Only active members can request closure");
+  assert.equal(item.ruleKind, "validation");
+  assert.equal(item.condition, "member.state !== \"ACTIVE\"");
+  assert.equal(item.consequence, "requestClosure throws Error: Only active members can request closure");
+  assert.equal(item.confidence, 0.3);
+  assert.deepEqual((await svc.getItem(item.evidence[0])).item.locator,
+    { path: MEMBERSHIP, startLine: 4, endLine: 4, symbol: "requestClosure" });
+  const { link } = await svc.getLink(request.linkId);
+  assert.deepEqual([link.from, link.to, link.type], [request.id, "code:src/membership.js#requestClosure", "implemented-in"]);
+
+  const close = result.skipped.find((entry) => entry.key.startsWith("rule|src/membership.js#closeMembership "));
+  assert.deepEqual([close.reason, close.by], ["covered", ["RULE-0001"]]);
+  assert.equal(rules.filter((entry) => entry.key.startsWith("rule|src/transactions.js#createTransaction ")).length, 2);
+}));
+
+test("kinds guard only", () => withFixture(async (dir) => {
+  const { result } = await service(dir).reverse({ kinds: ["guard"] });
+  assert.deepEqual(result.candidates.map((entry) => entry.type), ["rule", "rule", "rule", "rule"]);
+  assert.deepEqual(result.skipped.map((entry) => [entry.kind, entry.reason]), [["guard", "covered"]]);
+}));
+
+test("guard-only run does not hide functions", () => withFixture(async (dir) => {
+  const svc = service(dir);
+  await svc.reverse({ kinds: ["guard"] });
+  const { result } = await svc.reverse({ kinds: ["function"] });
+  assert.ok(result.candidates.some((entry) => entry.key === REOPEN_FUNCTION));
+}));
+
+test("guard secret never stored", () => withFixture(async (dir) => {
+  await writeFile(join(dir, "src", "keys.js"),
+    "export function check(k) {\n  if (k !== \"AKIAABCDEFGHIJKLMNOP\") throw new Error(\"bad key\");\n}\n");
+  const svc = service(dir);
+  const { result } = await svc.reverse({ kinds: ["guard"] });
+  const candidate = result.candidates.find((entry) => entry.key.startsWith("rule|src/keys.js#check "));
+  assert.ok((await svc.getItem(candidate.id)).item.condition.includes("[REDACTED]"));
+  const stored = await readdir(join(dir, ".spec"), { recursive: true, withFileTypes: true });
+  for (const entry of stored.filter((file) => file.isFile())) {
+    const path = join(entry.parentPath ?? entry.path, entry.name);
+    assert.ok(!(await readFile(path, "utf8")).includes("AKIA"), path);
+  }
+  assert.ok(!JSON.stringify(result).includes("AKIA"));
+}));
+
+test("rejected comes back after edit", () => withFixture(async (dir) => {
+  const svc = service(dir);
+  const id = await rejectReopen(svc);
+  const rejectedFile = join(dir, ".spec", "items", "requirement", `${id}.json`);
+  const before = await readFile(rejectedFile);
+  await editFile(dir, MEMBERSHIP, (text) => text.replace("state: \"ACTIVE\", closedAt: null", "state: \"REOPENED\", closedAt: null"));
+
+  const { result } = await svc.reverse({});
+  const candidate = result.candidates.find((entry) => entry.key === REOPEN_FUNCTION);
+  assert.ok(candidate, "a new requirement candidate");
+  assert.notEqual(candidate.id, id);
+  assert.deepEqual(candidate.rejectedBefore, [id]);
+  assert.deepEqual(await readFile(rejectedFile), before);
+
+  const again = await svc.reverse({});
+  assert.equal(again.result.skipped.find((entry) => entry.key === REOPEN_FUNCTION).reason, "exists");
+}));
+
+test("rejection survives a move", () => withFixture(async (dir) => {
+  const svc = service(dir);
+  const id = await rejectReopen(svc);
+  await editFile(dir, MEMBERSHIP, (text) => `\n\n${text}`);
+  const { result } = await svc.reverse({});
+  const skip = result.skipped.find((entry) => entry.key === REOPEN_FUNCTION);
+  assert.deepEqual([skip.reason, skip.by], ["rejected-before", [id]]);
 }));

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDefaultParserRegistry } from "../src/parser-adapter.js";
@@ -133,4 +134,64 @@ test("fixture routes file", async () => {
   assert.deepEqual(routes.map(({ line, handler }) => [line, handler]), [
     [5, "closeMembership"], [6, "reopenMembership"], [7, "createTransaction"]
   ]);
+});
+
+// ---------- spec 013 T014: guards (data model §1.1) ----------
+
+const guardsOf = (content, language = "javascript", path = "src/a.js") =>
+  createDefaultParserRegistry().parse({ path, language, content }).guards;
+
+test("guard single statement", () => {
+  assert.deepEqual(guardsOf('export function f(x) {\n  if (x < 0) throw new RangeError("neg");\n}'), [{
+    id: "src/a.js#f@2", symbol: "f", file: "src/a.js", line: 2, endLine: 2,
+    condition: "x < 0", errorName: "RangeError", message: "neg"
+  }]);
+});
+
+test("guard block", () => {
+  const [guard] = guardsOf("function g(ok) {\n  if (!ok) {\n    throw new Error(`no`);\n  }\n}");
+  assert.deepEqual([guard.line, guard.endLine, guard.message], [2, 4, "no"]);
+});
+
+test("not guards", () => {
+  assert.deepEqual(guardsOf([
+    "function f(a, b, e) {",
+    '  if (a) throw new Error("x"); else b();',
+    "  if (b) { log(); throw e; }",
+    "  if (a) return;",
+    "}"
+  ].join("\n")), []);
+});
+
+test("method guard", () => {
+  const guards = guardsOf('class K { m(v) { if (!v) throw new Error("x"); } }');
+  assert.deepEqual(guards.map((guard) => guard.symbol), ["K.m"]);
+});
+
+test("module level guard", () => {
+  assert.deepEqual(guardsOf('if (x) throw new Error("y");'), []);
+});
+
+test("error shapes", () => {
+  const shape = (statement) => {
+    const [guard] = guardsOf(`function f(a, b, err) {\n  if (a) ${statement}\n}`);
+    return [guard.errorName, guard.message];
+  };
+  assert.deepEqual(shape("throw err;"), [null, null]);
+  assert.deepEqual(shape('throw Error("a");'), ["Error", "a"]);
+  assert.deepEqual(shape("throw new Error(`a ${b}`);"), ["Error", null]);
+});
+
+test("fixture guards", async () => {
+  const read = (name) => readFile(new URL(`./fixtures/membership-app/src/${name}`, import.meta.url), "utf8");
+  const membership = guardsOf(await read("membership.js"), "javascript", "src/membership.js");
+  assert.deepEqual(membership.map((guard) => [guard.line, guard.symbol]),
+    [[4, "requestClosure"], [9, "closeMembership"], [14, "reopenMembership"]]);
+  const transactions = guardsOf(await read("transactions.js"), "javascript", "src/transactions.js");
+  assert.deepEqual(transactions.map((guard) => [guard.line, guard.condition]),
+    [[4, "!ALLOWED_STATES.includes(member.state)"], [5, "amount <= 0"]]);
+});
+
+test("python has no guards", () => {
+  assert.deepEqual(guardsOf("def f(x):\n    if x: raise ValueError()\n", "python", "src/a.py"), []);
 });

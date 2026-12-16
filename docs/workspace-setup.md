@@ -53,7 +53,7 @@ The current local reference implementation provides:
 - project trace normalization through the typed graph contract, retaining API-contract, permission, and decision collections;
 - bounded breadth-first graph traversal with per-invocation adjacency indexes;
 - low-confidence, candidate-only reconstruction per extracted symbol on `/api/reconstruct`;
-- `speccraft reverse` (spec 013): proposed `api`, `requirement` and `test-spec` candidates from routes, exported functions and tests, each with a captured evidence record (path, line range, content hash). Candidates stay `proposed` with confidence below 0.6 until a person reviews them; there is no semantic intent recovery;
+- `speccraft reverse` (spec 013): proposed `api`, `requirement`, `test-spec` and `rule` candidates from routes, exported functions, tests and `if (…) throw` guards in exported JS/TS functions, each with a captured evidence record (path, line range, content hash). Candidates stay `proposed` with confidence below 0.6 until a person reviews them. A rejected candidate stays away while the code behind it is unchanged; after those lines change it can be proposed again and names the rejected item it replaces. There is no semantic intent recovery;
 - added/removed/changed file hash drift, not semantic specification drift;
 - basic graph traversal/coverage and requirement impact helpers, without a unified canonical graph;
 - local file-backed and in-memory reference adapters alongside production contracts.
