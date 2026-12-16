@@ -174,8 +174,24 @@ function impactRows(report) {
   return rows;
 }
 
+// Spec 016: a count line, then one row per node reached: id, distance, type, status, links on its path.
+// Code nodes appear only as link endpoints and have no status.
+function traceRows(result) {
+  const items = result.nodes.filter((node) => node.status !== null).length;
+  const code = result.nodes.length - items;
+  const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const rows = [`${count(items, "item")} and ${count(code, "code node")} reached from ${result.id} (depth ${result.depth}).`];
+  for (const node of result.nodes) {
+    const links = node.path.filter((step) => step.link).map((step) => step.link).join(",");
+    rows.push(`${node.id}  ${node.distance}  ${node.type}  ${node.status ?? "-"}  ${links}`);
+  }
+  if (result.truncatedDepth !== null) rows.push(`note: traversal stopped at depth ${result.truncatedDepth}`);
+  return rows;
+}
+
 const FORMATS = {
   impact: (value) => lines(impactRows(value)),
+  trace: (value) => lines(traceRows(value)),
   sync: (value, options) => lines(comparisonRows(value.result, options)),
   verify: (value) => lines([...comparisonRows(value.report), `worst ${value.worst}, fail-on ${value.failOn}: ${value.failed ? "failed" : "passed"}`]),
   review: (value, options) => lines(reviewRows(value, options)),

@@ -485,6 +485,11 @@ export const COMMANDS = Object.freeze([
     }
   },
   {
+    path: ["trace"], positionals: one("ID"), options: { depth: str }, format: "trace",
+    summary: "Follow approved and proposed links from an item, up to --depth steps (1-8, default 3)",
+    run: ({ service, values, positionals: [id] }) => service.trace(id, defined({ depth: numberFlag(values, "depth") }))
+  },
+  {
     path: ["verify"], positionals: none, options: { "fail-on": str }, format: "verify",
     summary: "Compare requirements with the code without recording findings; exit 10 at --fail-on",
     run: ({ service, values }) => service.verify(defined({ failOn: values["fail-on"] })),

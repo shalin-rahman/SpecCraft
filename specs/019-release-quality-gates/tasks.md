@@ -19,7 +19,7 @@
   - `package.json engines node is >=22`
   - `node version check rejects 21.9.0 and accepts 22.0.0` (export `checkNodeVersion(version)` from `bin/speccraft.js` or a helper)
 - [x] T006 [US1] Create `scripts/run-tests.js` per the contract. Test `run-tests lists only test/*.test.js files` by exporting `listTestFiles(dir)` and calling it on a temp folder that contains `a.test.js`, `fixtures/b.js` and `helper.js`.
-- [ ] T007 [P] [US1] Create `CHANGELOG.md` with an `Unreleased` section listing specs 008 to 019 by name.
+- [ ] T007 [P] [US1] Create `CHANGELOG.md` with an `Unreleased` section listing specs 008 to 019 by name. Under spec 016, note the changed default: a scan now reads up to 10,000 files (`settings.scan.maxFiles`), up from a fixed 2,000 (recorded as open in spec 016 task T014).
 
 ## Phase 2: CI (US2)
 

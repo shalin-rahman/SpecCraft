@@ -57,7 +57,7 @@ A team with 8,000 source files sees all of them scanned. A team over the cap see
 - **FR-008**: `scanRepository(root, options)` MUST accept `{ maxFiles, maxFileBytes, paths }` with defaults 10000 and 512000, and MUST return `truncated: true` when it stops at `maxFiles`. The service reads the values from `project.json` `settings.scan`.
 - **FR-009**: `buildCodeGraph` MUST keep its signature. Cached parse results reach it through a caching parser registry.
 - **FR-010**: `trace(id, { depth = 3 })` MUST return the traversal from `id` with paths, for `spec-trace`. `depth` from 1 to 8, or `VALIDATION_FAILED`.
-- **FR-011**: CLI `speccraft impact <ID> | --paths a,b | --changed [--json]` and MCP tools `spec-impact` and `spec-trace` MUST call these methods. MCP `spec-impact` takes `id` or `paths` only (spec 011 mcp-tools.md §4.7, the impact tool); `changed` is CLI and service only.
+- **FR-011**: CLI `speccraft impact <ID> | --paths a,b | --changed [--json]`, CLI `speccraft trace <ID> [--depth n] [--json]` (spec 010 cli-commands.md) and MCP tools `spec-impact` and `spec-trace` MUST call these methods. MCP `spec-impact` takes `id` or `paths` only (spec 011 mcp-tools.md §4.7, the impact tool); `changed` is CLI and service only.
 - **FR-012**: A changed `settings.scan` value or parser version MUST invalidate the whole cache.
 
 ## Edge Cases

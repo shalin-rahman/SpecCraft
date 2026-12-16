@@ -39,7 +39,7 @@ It checks that every file loads, that the audit hash chain is intact (it names t
 
 **Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. The HTTP adapter that checks these tokens is spec 011 and is not built yet.
 
-Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify` and `impact` are available. `context`, `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011, 015 and 017 and are not available yet.
+Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact` and `trace` are available. `context`, `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011, 015 and 017 and are not available yet.
 
 ### Compare the spec with the code
 
@@ -118,6 +118,27 @@ Each row is an item, how it is reached (`direct` means one step from the change)
 `--changed` compares the working tree with `.spec/.cache/scan.json`, so it shows what changed since the last `sync`, not since the last commit. Without a cache it fails with `no-scan-cache`; run `sync` first. For a deleted file, `impact` starts from the links that name it. `impact` writes nothing, not even the cache.
 
 These are possible effects found by following links and parser edges, not proof that something breaks. Check each one.
+
+### Follow links from an item
+
+`trace` follows approved and proposed links from one item, up to `--depth` steps (1 to 8, default 3). Unlike `impact`, it does not follow parser edges, so code shows up only where a link names it:
+
+```powershell
+speccraft trace RULE-0001
+speccraft trace RULE-0001 --depth 1 --json
+```
+
+```text
+4 items and 2 code nodes reached from RULE-0001 (depth 3).
+REQ-0001  1  requirement  approved  LINK-0001
+API-0001  2  api  approved  LINK-0001,LINK-0003
+REQ-0004  2  requirement  approved  LINK-0001,LINK-0005
+WF-0001  2  workflow  approved  LINK-0001,LINK-0002
+code:src/membership.js#closeMembership  2  code  -  LINK-0001,LINK-0004
+code:test/membership.test.js  2  code  -  LINK-0001,LINK-0007
+```
+
+Each row is the node, its number of steps, its type, the item's own status and the links on the path. The status is the item's, not the links': REQ-0004 is an approved item reached through LINK-0005, which is still proposed. `--json` prints each step with its link status. Without parsing, `trace` cannot tell a file from a symbol, so code nodes have type `code` and no status. `trace` writes nothing.
 
 ## Start the service
 

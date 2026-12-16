@@ -69,13 +69,27 @@ Checked against the code before implementation. Resolutions apply to the tasks b
 - [ ] T013 If spec 019 is built, add `benchmarks/labelled/change-impact.json` with at least 20 cases (both input forms, two fixtures), in the spec 019 format with `reviewStatus: "draft"`. Add recall and precision to the spec 019 bench, and the incremental-sync timing case (50 changed files on the 10k fixture). Otherwise record the set and the timing case as open in this file; spec 019 task T017 drafts them.
 - [x] T014 Update `docs/user-guide.md`: impact command, `--changed`, `.spec/.cache/scan.json`, `settings.scan`, the new 10,000 default. If spec 019 is built, add the same to `CHANGELOG.md` under `Unreleased`; otherwise record the changelog entry as open in this file.
 - [x] T015 Run `npm test` and `git diff --check`. Record the results here.
+- [x] T016 (added 2026-12-16) Wire CLI `speccraft trace <ID> [--depth n] [--json]`, which spec 010 cli-commands.md assigns to this spec and T011 missed. Code endpoints in a trace get `type: "code"`, since trace does not parse code. Update FR-011, the plan, the data model and `docs/user-guide.md`. Tests: `trace gives code endpoints type code and no status`, `trace prints count line and one row per node`, `trace --json prints the service result`, `trace exits 2 on bad depth and 3 on unknown id`.
 
 ## Status (2026-12-16)
 
 - T001-T011 done. Code: `src/repository-platform.js` (options, `walkSourceFiles`, `DEFAULT_SCAN_SETTINGS`), new `src/scan-cache.js` and `src/impact.js`, `src/evidence-provider.js` (range-hash fallback, A1), `src/spec-service.js` (incremental `sync`, `impact`, `trace`; `verify` reads the scan cache but does not write it), `src/cli.js` and `src/cli-format.js` (`impact`). Tests: `test/repository-platform.test.js`, `test/path-guard.test.js`, new `test/scan-cache.test.js` and `test/impact.test.js`; the spec 009 stub test in `test/spec-service.test.js` now expects `impact()` to fail validation instead of being a stub.
 - Beyond the listed tests: `sync dryRun writes neither cache`, `impact on a deprecated item starts there and notes the status`, `changed after removing a file starts from link endpoints`.
 - `links` in the report is every approved or proposed link whose two endpoints were reached. Story 1 lists LINK-0004, which ends at a code node and so is on no reported path; the data model now says so.
-- T012 open: spec 011 is not built. Spec 011 registers `spec-impact` and `spec-trace` (D-34).
-- T013 open: spec 019 is not built. Spec 019 task T017 drafts `benchmarks/labelled/change-impact.json` (at least 20 cases), recall and precision (SC-004), and the 50-changed-files timing case on the 10k fixture (SC-002). SC-002 and SC-004 are not measured yet.
-- T014: `docs/user-guide.md` updated, plus the 2,000-file mentions in `docs/platform-specification.md`, `docs/workspace-setup.md`, `docs/semantic-graph-implementation-plan.md` and `docs/product-scope.md`. The `CHANGELOG.md` entry for the new 10,000 default stays open until spec 019 adds the changelog.
+
+## Open items (2026-12-16)
+
+| Item | Why open | Owner |
+| --- | --- | --- |
+| T012 MCP tools `spec-impact` and `spec-trace` | Spec 011 is not built (D-34) | Spec 011, [mcp-tools.md](../011-mcp-http-adapters/contracts/mcp-tools.md) §4.6 and §4.7 |
+| T013 labelled set `benchmarks/labelled/change-impact.json`, recall ≥ 0.80 and precision ≥ 0.70 (SC-004) | Spec 019 is not built | Spec 019 task T017 drafts the set; task T016 scores it |
+| T013 incremental sync timing, 50 changed files (SC-002) | Spec 019 is not built | Spec 019 task T013, metric `incrementalSyncMs` in its data model |
+| T014 `CHANGELOG.md` entry for the 10,000-file default | No changelog yet | Spec 019 task T007 |
+
+SC-002 and SC-004 are not measured until the spec 019 items run.
+
+## Notes
+
+- T014: `docs/user-guide.md` updated, plus the 2,000-file mentions in `docs/platform-specification.md`, `docs/workspace-setup.md`, `docs/semantic-graph-implementation-plan.md` and `docs/product-scope.md`. The changelog entry is in Open items.
+- T016: `npm test` 675 tests, 675 pass. The open item for the trace CLI is closed: spec 010's CLI contract already listed `trace <id>` under spec 016.
 - T015: `npm test` 671 tests, 671 pass (baseline before this work: 610). Two existing store tests, `list 1000 items` (timing) and `parallel nextId never repeats`, each failed once under full-suite load and passed on rerun, alone and in the full suite; `test/spec-store.test.js` was not changed. `git diff --check` clean. No lint, type-check or build script exists.

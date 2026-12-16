@@ -103,7 +103,7 @@ Field rules:
   "nodes": [{ "id": "RULE-0001", "type": "rule", "status": "approved", "distance": 1, "path": [{ "from": "REQ-0001", "type": "governed-by", "to": "RULE-0001", "link": "LINK-0001", "status": "approved" }] }] }
 ```
 
-Same graph as impact. Code-graph edges are not followed in trace; code nodes appear only as link endpoints.
+Same graph as impact. Code-graph edges are not followed in trace; code nodes appear only as link endpoints, with `type: "code"` and `status: null`, because trace does not parse code and cannot tell a file from a symbol.
 
 ## Scan cache: `.spec/.cache/scan.json`
 

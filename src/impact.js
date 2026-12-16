@@ -237,13 +237,14 @@ export function impactFromPaths(ctx, changes, { computedFrom = "input", kind = "
 }
 
 // Trace from one node over links only (ctx built with codeGraph null). The caller checks `id` and `depth`.
+// Without the code graph a code endpoint is only a name, so its type is "code", not file or symbol.
 export function trace(ctx, id, { depth = TRACE_DEFAULT_DEPTH } = {}) {
   const { merged, truncatedDepth } = walkFrom(ctx, [id], depth);
   const nodes = [...merged.values()].map((entry) => {
     const item = ctx.itemsById.get(entry.id);
     return {
       id: entry.id,
-      type: item?.type ?? entry.node.type,
+      type: item?.type ?? (isCodeRef(entry.id) ? "code" : entry.node.type),
       status: item?.status ?? null,
       distance: entry.steps.length,
       path: entry.steps

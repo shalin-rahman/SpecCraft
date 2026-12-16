@@ -273,6 +273,13 @@ test("trace does not follow code imports", () => withFixture(async (dir, service
   assert.equal(result.nodes.some((node) => node.id === "code:src/routes.js"), false);
 }));
 
+test("trace gives code endpoints type code and no status", () => withFixture(async (dir, service) => {
+  const result = await service.trace("REQ-0001");
+  const code = result.nodes.filter((node) => node.id.startsWith("code:"));
+  assert.deepEqual(code.map((node) => node.id), ["code:src/membership.js#closeMembership", "code:test/membership.test.js"]);
+  assert.ok(code.every((node) => node.type === "code" && node.status === null));
+}));
+
 // ---------- T011 CLI ----------
 
 test("impact prints message line", () => withFixture(async (dir) => {
@@ -301,4 +308,35 @@ test("impact with two forms exits with VALIDATION_FAILED code", () => withFixtur
   assert.equal(result.code, 2);
   assert.equal(parseJson(result.stdout).error.code, "VALIDATION_FAILED");
   assert.equal((await runCli(["impact"], { cwd: dir })).code, 2);
+}));
+
+// ---------- T016 trace CLI ----------
+
+test("trace prints count line and one row per node", () => withFixture(async (dir) => {
+  const { runCli } = await import("./helpers/cli.js");
+  const result = await runCli(["trace", "REQ-0001", "--depth", "2"], { cwd: dir });
+  assert.equal(result.code, 0, result.stderr);
+  const rows = result.stdout.trimEnd().split("\n");
+  assert.equal(rows[0], "4 items and 2 code nodes reached from REQ-0001 (depth 2).");
+  assert.equal(rows.length, 7);
+  assert.match(result.stdout, /^RULE-0001 {2}1 {2}rule {2}approved {2}LINK-0001$/m);
+  assert.match(result.stdout, /^code:test\/membership\.test\.js {2}1 {2}code {2}- {2}LINK-0007$/m);
+}));
+
+test("trace --json prints the service result", () => withFixture(async (dir, service) => {
+  const { parseJson, runCli } = await import("./helpers/cli.js");
+  const result = await runCli(["trace", "REQ-0001", "--depth", "2", "--json"], { cwd: dir });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(stableStringify(parseJson(result.stdout)), stableStringify(await service.trace("REQ-0001", { depth: 2 })));
+}));
+
+test("trace exits 2 on bad depth and 3 on unknown id", () => withFixture(async (dir) => {
+  const { parseJson, runCli } = await import("./helpers/cli.js");
+  for (const depth of ["0", "9", "1.5", "x"]) {
+    const result = await runCli(["trace", "REQ-0001", "--depth", depth, "--json"], { cwd: dir });
+    assert.equal(result.code, 2, depth);
+    assert.equal(parseJson(result.stdout).error.code, "VALIDATION_FAILED");
+  }
+  assert.equal((await runCli(["trace", "REQ-0999"], { cwd: dir })).code, 3);
+  assert.equal((await runCli(["trace"], { cwd: dir })).code, 2);
 }));

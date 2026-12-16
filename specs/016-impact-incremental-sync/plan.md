@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add `src/scan-cache.js` (cache file, incremental scan, caching parser registry) and `src/impact.js` (impact and trace). Give `scanRepository` options and a `truncated` flag. Make spec 014's `sync` incremental. Add `impact` and `trace` to the service, the `impact` CLI command, and the `spec-impact` and `spec-trace` MCP tools. Reuse `src/path-guard.js` from spec 009.
+Add `src/scan-cache.js` (cache file, incremental scan, caching parser registry) and `src/impact.js` (impact and trace). Give `scanRepository` options and a `truncated` flag. Make spec 014's `sync` incremental. Add `impact` and `trace` to the service, the `impact` and `trace` CLI commands, and the `spec-impact` and `spec-trace` MCP tools. Reuse `src/path-guard.js` from spec 009.
 
 ## Technical Context
 
