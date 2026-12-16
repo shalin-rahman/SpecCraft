@@ -39,7 +39,7 @@ It checks that every file loads, that the audit hash chain is intact (it names t
 
 **Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. The HTTP adapter that checks these tokens is spec 011 and is not built yet.
 
-Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync` and `verify` are available. `context`, `impact`, `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011, 015, 016 and 017 and are not available yet.
+Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify` and `impact` are available. `context`, `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011, 015 and 017 and are not available yet.
 
 ### Compare the spec with the code
 
@@ -74,7 +74,9 @@ Clauses come from the `given` and `then` text of each acceptance criterion and f
 
 `undocumented` lists exported functions, classes, methods of exported classes, and routes in non-test files that no link, parent class, file-level link or evidence line range mentions.
 
-`sync` writes `.spec/.cache/verification.json`, records one finding per result that is not `covered` (repeat runs update the same findings, and a problem that disappears is resolved as fixed), and appends one audit record. `--dry-run` shows the writes without making them, and `--json` prints the whole report. `--paths` and `--full` are accepted, but every run scans the whole repository; incremental runs come with spec 016.
+`sync` writes `.spec/.cache/verification.json`, records one finding per result that is not `covered` (repeat runs update the same findings, and a problem that disappears is resolved as fixed), and appends one audit record. `--dry-run` shows the writes without making them, and `--json` prints the whole report.
+
+Sync is incremental ([spec 016](../specs/016-impact-incremental-sync/spec.md)). It keeps each source file's hash, size, modification time and parse result in `.spec/.cache/scan.json`. The cache never holds file content. On the next run, a file whose size and time are unchanged is not read; a file whose size or time changed is read and hashed, and parsed again only if its hash changed. `--full` ignores the cache and parses every file. `--paths src/billing,src/routes.js` rescans only those paths and keeps the cached entries for everything else. A change to `settings.scan` or to the parser version makes the next run parse everything. `--dry-run` writes neither cache file.
 
 In CI, use `verify`. It runs the same comparison, writes only the cache, records no findings or audit record, and exits 10 when a result is at or above `--fail-on` (`low`, `medium`, `high`, `critical` or `none`; default `high`):
 
@@ -82,7 +84,40 @@ In CI, use `verify`. It runs the same comparison, writes only the cache, records
 speccraft verify --fail-on high
 ```
 
-If the scan stopped at its 2,000-file cap, `missing` and `undocumented` results are marked `uncertain` and their severity drops one step.
+A scan reads at most `settings.scan.maxFiles` source files (default 10,000) and skips files over `settings.scan.maxFileBytes` (default 512,000 bytes); both are set in `.spec/project.json`. Before spec 016 the cap was a fixed 2,000 files. If a scan stops at the cap, the report has `scan.truncated: true` and a `scan-truncated` note naming the cap, and `missing` and `undocumented` results are marked `uncertain` with their severity dropped one step.
+
+### See what a change may affect
+
+`impact` walks approved and proposed links, plus the parser's `defines`, `imports`, `calls`, `tests` and `exposes` edges, up to four steps from the change. Give it one of: an item ID, a list of paths, or `--changed`:
+
+```powershell
+speccraft impact REQ-0001
+speccraft impact --paths src/membership.js
+speccraft sync
+# ...edit files...
+speccraft impact --changed
+```
+
+```text
+6 items affected (1 direct), 2 tests, 0 open changesets.
+changed  changed  src/membership.js
+REQ-0001  direct  1  approved  LINK-0004
+API-0001  indirect  2  approved  LINK-0004,LINK-0003
+REQ-0004  indirect  2  proposed  LINK-0004,LINK-0005
+RULE-0001  indirect  2  approved  LINK-0004,LINK-0001
+WF-0001  indirect  2  approved  LINK-0004,LINK-0002
+REQ-0003  indirect  4  proposed  LINK-0006
+test  code:test/membership.test.js  via imports
+test  code:test/membership.test.js#test:closes a membership with zero balance  via defines
+```
+
+That is the output of `speccraft impact --paths src/membership.js` on the test fixture. REQ-0003 shows up because `src/routes.js` imports both `src/membership.js` and `src/transactions.js`, and LINK-0006 links REQ-0003 to code in `src/transactions.js`.
+
+Each row is an item, how it is reached (`direct` means one step from the change), the number of steps, whether every link on the path is approved, and the links on the path. A `proposed` row depends on at least one link nobody has approved yet. `--json` prints the full report, with every step of each path. The report also lists tests reached and `open` change sets that target an affected item.
+
+`--changed` compares the working tree with `.spec/.cache/scan.json`, so it shows what changed since the last `sync`, not since the last commit. Without a cache it fails with `no-scan-cache`; run `sync` first. For a deleted file, `impact` starts from the links that name it. `impact` writes nothing, not even the cache.
+
+These are possible effects found by following links and parser edges, not proof that something breaks. Check each one.
 
 ## Start the service
 
@@ -113,7 +148,7 @@ $scan = Invoke-RestMethod http://127.0.0.1:8787/api/scan -Method Post -ContentTy
 $scan.scan.revision
 ```
 
-The scanner handles JavaScript, TypeScript, and Python source files. It skips configured dependency/build folders and a small list of secret filenames, limits a scan to 2,000 files and 512 KB per file, and does not run repository code. Its filename exclusions are not a general secret scanner.
+The scanner handles JavaScript, TypeScript, and Python source files. It skips configured dependency/build folders and a small list of secret filenames, limits a scan to 10,000 files and 512 KB per file by default, and does not run repository code. Its filename exclusions are not a general secret scanner.
 
 The API rejects request bodies larger than 1,000,000 bytes. Its default limit is 60 requests per minute per peer address. These counters are local to the process; they are not shared across server instances.
 

@@ -471,6 +471,20 @@ export const COMMANDS = Object.freeze([
     }
   },
   {
+    path: ["impact"], positionals: { min: 0, max: 1, names: ["ID"] }, options: { paths: str, changed: { type: "boolean" } },
+    format: "impact",
+    summary: "Show what a change to an item or to files may affect (give an ID, --paths or --changed)",
+    run({ service, values, positionals, root, io }) {
+      const input = {};
+      if (positionals.length > 0) input.id = positionals[0];
+      if (values.paths !== undefined) {
+        input.paths = values.paths.split(",").map((path) => path.trim()).filter(Boolean).map((path) => rootRelative(root, io.cwd, path));
+      }
+      if (values.changed) input.changed = true;
+      return service.impact(input);
+    }
+  },
+  {
     path: ["verify"], positionals: none, options: { "fail-on": str }, format: "verify",
     summary: "Compare requirements with the code without recording findings; exit 10 at --fail-on",
     run: ({ service, values }) => service.verify(defined({ failOn: values["fail-on"] })),

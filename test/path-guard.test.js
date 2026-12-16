@@ -62,3 +62,9 @@ test("root itself is allowed", async () => {
   const result = await resolveInsideRoot(dir, ".");
   assert.equal(result.relative, "");
 });
+
+// Spec 016 T002: impact accepts paths of files that were removed since the last sync.
+test("removed file inside root passes without mustExist", async () => {
+  const result = await resolveInsideRoot(dir, "a/gone/removed.js");
+  assert.equal(result.relative, "a/gone/removed.js");
+});

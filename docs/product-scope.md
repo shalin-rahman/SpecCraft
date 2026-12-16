@@ -69,7 +69,7 @@ Each row is one Spec Kit folder. "FR" is the Product Specification functional re
 | [013](../specs/013-brownfield-candidates/spec.md) | Brownfield candidates with evidence | FR-011, FR-012 | Done 2026-12-16 (`src/evidence-provider.js`, `src/reverse-engineer.js`, `reverse` service method, CLI `reverse`). Route, exported-function, test and guard (`rule`) candidates, each with captured evidence; a rejection ends when the code behind it changes (amendment A1). Precision and recall against the 019 brownfield set and the 1k timing (SC-004) are not measured yet. HTTP wiring waits for 011 |
 | [014](../specs/014-spec-vs-code/spec.md) | Spec-vs-code comparison | FR-013, FR-014, FR-022 | Implemented 2026-12-16, pending owner confirmation of plan decisions 3 and 9 (`src/spec-graph.js`, `src/spec-vs-code.js`, `sync`/`verify` service methods, CLI `sync`, `verify`). Six classes and undocumented code from approved links, term matching, `contradicts` links, an inverted-guard pattern and evidence hashes; not semantic proof. Full scan each run (incremental is 016). Link precision and recall (SC-003) need the 019 label sets. MCP wiring waits for 011 |
 | [015](../specs/015-context-compiler/spec.md) | Token-budgeted context | FR-016 | Partial. Substring search with no budget |
-| [016](../specs/016-impact-incremental-sync/spec.md) | Impact analysis and incremental sync | FR-014, FR-015 | Partial. Graph traversal and file-hash drift |
+| [016](../specs/016-impact-incremental-sync/spec.md) | Impact analysis and incremental sync | FR-014, FR-015 | Implemented 2026-12-16 (`src/scan-cache.js`, `src/impact.js`, `impact`/`trace` service methods, CLI `impact`). Incremental sync through `.spec/.cache/scan.json`; impact over approved and proposed links plus parser edges, depth 4. MCP tools wait for 011; the labelled set, recall/precision and timing bench wait for 019 |
 | [017](../specs/017-speckit-agent-interop/spec.md) | Spec Kit import/export, agent instruction files | FR-018, FR-019 | Not started |
 | [018](../specs/018-web-review-ui/spec.md) | Local web review UI | FR-002, FR-020 | Not started. `index.html` is a marketing page with a demo |
 | [019](../specs/019-release-quality-gates/spec.md) | npm package, CI, benchmarks, evaluation sets, coverage | FR-022, NFRs | Not started. 44 tests pass; no CI |
@@ -335,7 +335,7 @@ Measured by `npm run bench` on 1k-file and 10k-file generated fixtures on a 4-co
 | Line coverage of `src/` | ≥ 85% (`node --test --experimental-test-coverage`) |
 | Web UI accessibility | WCAG 2.2 AA; axe-core zero serious or critical |
 
-The current scanner caps a scan at 2,000 files. Spec 016 raises the cap to a `project.json` setting with a default of 10,000.
+The scanner cap is `settings.scan.maxFiles` in `project.json`, default 10,000 (spec 016; it was a fixed 2,000 before). A scan that hits the cap reports `truncated: true`.
 
 ## 9. Security rules for v1
 

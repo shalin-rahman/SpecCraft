@@ -49,7 +49,7 @@ The current local reference implementation provides:
 - repository scanning with root scoping, ignored secret/dependency paths, file-size/file-count limits, and content hashes;
 - Babel-based JavaScript/TypeScript syntax extraction and conservative lexical Python extraction;
 - a code graph with file/symbol nodes and observed import, route, test, and limited same-file call edges;
-- deterministic selection of the first 2,000 sorted supported source paths, scan-backed relative JavaScript/TypeScript import resolution, and line-qualified Python symbol IDs;
+- deterministic selection of the first 10,000 sorted supported source paths by default (`settings.scan.maxFiles`), an incremental scan cache for `sync`, scan-backed relative JavaScript/TypeScript import resolution, and line-qualified Python symbol IDs;
 - project trace normalization through the typed graph contract, retaining API-contract, permission, and decision collections;
 - bounded breadth-first graph traversal with per-invocation adjacency indexes;
 - low-confidence, candidate-only reconstruction per extracted symbol on `/api/reconstruct`;

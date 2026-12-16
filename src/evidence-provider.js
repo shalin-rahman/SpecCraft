@@ -68,7 +68,13 @@ export class BabelEvidenceProvider extends CodeEvidenceProvider {
       if (!inScope(file.path, paths)) continue;
       const isTest = isTestFile(file.path);
       const language = file.language;
-      const hashed = (line, endLine) => ({ line, endLine, contentHash: lineRangeHash(file.content, line, endLine) });
+      // A file reused from the scan cache (spec 016) has no content, only the range hashes taken when it was parsed.
+      const hashed = (line, endLine) => ({
+        line, endLine,
+        contentHash: typeof file.content === "string"
+          ? lineRangeHash(file.content, line, endLine)
+          : file.rangeHashes?.[`${line}-${endLine ?? line}`] ?? null
+      });
       const exportedNames = new Set(parsed.symbols.filter((symbol) => isExported(symbol, language)).map((symbol) => symbol.name));
       for (const symbol of parsed.symbols) {
         symbols.push({

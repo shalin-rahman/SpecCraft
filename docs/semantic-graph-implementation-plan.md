@@ -11,7 +11,7 @@ Production deployment, managed persistence, production identity integration, ext
 ### Graph correctness and deterministic observations (2026-09-26)
 
 - Project normalization retains API contracts, permissions, and decisions. Project trace graphs pass through the typed graph validator, so supported relationship types, endpoint construction, duplicate links, and optional metadata defaults follow one contract.
-- Repository traversal sorts entries before applying the 2,000-file cap. Same-tree scans therefore select the same ordered files and revision.
+- Repository traversal sorts entries before applying the file cap (10,000 by default since spec 016). Same-tree scans therefore select the same ordered files and revision.
 - Relative JavaScript/TypeScript imports resolve only against the scan inventory. Package/unresolved imports stay external.
 - Relative module observations include their importer in the node ID, and resolved imports add direct file-to-file edges so traversal can follow local dependencies. Package module IDs retain their existing form.
 - Python IDs include declaration line numbers so repeated names do not collide. Python extraction remains lexical.

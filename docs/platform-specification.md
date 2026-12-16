@@ -17,7 +17,7 @@ This document defines the next platform boundary beyond the MVP. It covers repos
 
 ### Repository scanner
 
-Scans an explicit repository root and its descendants. The local API resolves both the configured boundary and requested directory through filesystem links before checking containment, then scans the canonical requested path. A symlink or junction targeting outside the configured root is rejected. The scanner recognizes JavaScript, TypeScript, and Python source files; sorts directory entries before applying its 2,000-file cap; skips `.git`, `node_modules`, `dist`, `build`, `coverage`, and `.venv`; skips a small explicit set of local secret filenames; and caps each file at 512 KB. This is not general secret detection. Results contain relative paths, file hashes, language, and size. The scan order and revision are stable for the same tree.
+Scans an explicit repository root and its descendants. The local API resolves both the configured boundary and requested directory through filesystem links before checking containment, then scans the canonical requested path. A symlink or junction targeting outside the configured root is rejected. The scanner recognizes JavaScript, TypeScript, and Python source files; sorts directory entries before applying its file cap (10,000 by default; `settings.scan.maxFiles` for the CLI and service); skips `.git`, `node_modules`, `dist`, `build`, `coverage`, and `.venv`; skips a small explicit set of local secret filenames; and caps each file at 512 KB. This is not general secret detection. Results contain relative paths, file hashes, language, and size. The scan order and revision are stable for the same tree.
 
 ### Symbol extractor
 

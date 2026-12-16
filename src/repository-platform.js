@@ -5,8 +5,9 @@ import { join, relative, resolve, sep } from "node:path";
 const ignoredDirectories = new Set([".git", "node_modules", "dist", "build", "coverage", ".venv"]);
 const ignoredFiles = new Set([".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"]);
 const supportedExtensions = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".py"]);
-const maxFileBytes = 512_000;
-const maxFiles = 2_000;
+
+// Defaults for `project.json` `settings.scan` (specs/016-impact-incremental-sync FR-008).
+export const DEFAULT_SCAN_SETTINGS = Object.freeze({ maxFiles: 10_000, maxFileBytes: 512_000 });
 
 function ensureRepositoryRoot(root) {
   const resolved = resolve(root);
@@ -32,52 +33,128 @@ function languageFor(filePath) {
   return "javascript";
 }
 
+const isSupportedName = (name) => !ignoredFiles.has(name) && supportedExtensions.has(name.slice(name.lastIndexOf(".")).toLowerCase());
+const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Orders repository paths the way the walk visits them: segment by segment, each directory sorted by name.
+export function compareWalkOrder(left, right) {
+  const a = left.split("/");
+  const b = right.split("/");
+  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
+    if (a[index] !== b[index]) return compareText(a[index], b[index]);
+  }
+  return a.length - b.length;
+}
+
+// The revision of a scan: one hash over `path:hash` of every file in walk order.
+export function scanRevision(files) {
+  return hash(files.map((file) => `${file.path}:${file.hash}`).join("\n"));
+}
+
 // `state.truncated` is set when a supported file is left out because the file cap was reached.
-async function walk(root, current, files, state) {
-  if (files.length >= maxFiles) {
+async function walk(root, current, files, state, limits) {
+  if (files.length >= limits.maxFiles) {
     state.truncated = true;
     return;
   }
-  const entries = (await readdir(current, { withFileTypes: true }))
-    .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+  let entries;
+  try {
+    entries = await readdir(current, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
+    throw error;
+  }
+  entries.sort((left, right) => compareText(left.name, right.name));
   for (const entry of entries) {
     if (ignoredDirectories.has(entry.name)) continue;
     const absolute = join(current, entry.name);
     if (entry.isDirectory()) {
-      await walk(root, absolute, files, state);
+      await walk(root, absolute, files, state, limits);
       continue;
     }
-    if (!entry.isFile() || ignoredFiles.has(entry.name)) continue;
-    const extension = entry.name.slice(entry.name.lastIndexOf(".")).toLowerCase();
-    if (!supportedExtensions.has(extension)) continue;
-    if (files.length >= maxFiles) {
+    if (!entry.isFile() || !isSupportedName(entry.name)) continue;
+    if (files.length >= limits.maxFiles) {
       state.truncated = true;
       return;
     }
     const metadata = await stat(absolute);
-    if (metadata.size > maxFileBytes) continue;
-    const content = await readFile(absolute, "utf8");
+    if (metadata.size > limits.maxFileBytes) continue;
     files.push({
       path: relative(root, absolute).split(sep).join("/"),
+      absolute,
       language: languageFor(entry.name),
-      bytes: metadata.size,
-      hash: hash(content),
-      content
+      size: metadata.size,
+      mtimeMs: metadata.mtimeMs
     });
   }
 }
 
-export async function scanRepository(root) {
+// One repository-relative `paths` entry: a supported file, or a directory walked like the root. Paths that do not
+// exist, or that sit in an ignored directory, give nothing.
+async function walkEntry(root, path, files, state, limits) {
+  const segments = path.split("/").filter((segment) => segment && segment !== ".");
+  if (segments.some((segment) => ignoredDirectories.has(segment))) return;
+  const absolute = join(root, ...segments);
+  let metadata;
+  try {
+    metadata = await stat(absolute);
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
+    throw error;
+  }
+  if (metadata.isDirectory()) {
+    await walk(root, absolute, files, state, limits);
+    return;
+  }
+  if (!metadata.isFile() || !isSupportedName(segments.at(-1) ?? "")) return;
+  if (files.length >= limits.maxFiles) {
+    state.truncated = true;
+    return;
+  }
+  if (metadata.size > limits.maxFileBytes) return;
+  files.push({
+    path: segments.join("/"),
+    absolute,
+    language: languageFor(absolute),
+    size: metadata.size,
+    mtimeMs: metadata.mtimeMs
+  });
+}
+
+// Lists the supported files under `root` (or under `paths`, repository-relative) without reading them.
+// Callers check `paths` against the root first; this function only joins them.
+export async function walkSourceFiles(root, {
+  maxFiles = DEFAULT_SCAN_SETTINGS.maxFiles,
+  maxFileBytes = DEFAULT_SCAN_SETTINGS.maxFileBytes,
+  paths
+} = {}) {
   const repositoryRoot = ensureRepositoryRoot(root);
+  const limits = { maxFiles, maxFileBytes };
   const files = [];
   const state = { truncated: false };
-  await walk(repositoryRoot, repositoryRoot, files, state);
-  return {
-    root: repositoryRoot,
-    files,
-    revision: hash(files.map((file) => `${file.path}:${file.hash}`).join("\n")),
-    truncated: state.truncated
-  };
+  if (!paths || paths.length === 0) {
+    await walk(repositoryRoot, repositoryRoot, files, state, limits);
+    return { root: repositoryRoot, files, truncated: state.truncated };
+  }
+  const seen = new Map();
+  for (const path of paths) {
+    const found = [];
+    await walkEntry(repositoryRoot, String(path).replaceAll("\\", "/"), found, state, { maxFiles: Infinity, maxFileBytes });
+    for (const file of found) seen.set(file.path, file);
+  }
+  const sorted = [...seen.values()].sort((left, right) => compareWalkOrder(left.path, right.path));
+  if (sorted.length > maxFiles) state.truncated = true;
+  return { root: repositoryRoot, files: sorted.slice(0, maxFiles), truncated: state.truncated };
+}
+
+export async function scanRepository(root, options = {}) {
+  const listing = await walkSourceFiles(root, options);
+  const files = [];
+  for (const entry of listing.files) {
+    const content = await readFile(entry.absolute, "utf8");
+    files.push({ path: entry.path, language: entry.language, bytes: entry.size, hash: hash(content), content });
+  }
+  return { root: listing.root, files, revision: scanRevision(files), truncated: listing.truncated };
 }
 
 export { hash };

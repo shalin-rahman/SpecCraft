@@ -2,14 +2,21 @@
 // Every interface (CLI, MCP, HTTP, web UI) calls these methods; none of them reads `.spec/` directly.
 // Mutations run under the store lock, write one audit record, and support dryRun and idempotencyKey.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { can, loadAgents, requirePermission } from "./agent-permissions.js";
 import { BabelEvidenceProvider, lineRangeHash } from "./evidence-provider.js";
 import { FINDINGS_INDEX, recordFindings } from "./findings.js";
+import {
+  TRACE_DEFAULT_DEPTH, TRACE_MAX_DEPTH, createImpactContext, impactFromItem, impactFromPaths, trace as traceFrom
+} from "./impact.js";
+import { createDefaultParserRegistry } from "./parser-adapter.js";
 import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
 import { resolveInsideRoot } from "./path-guard.js";
 import { createProviderRouter } from "./provider-router.js";
+import { SCAN_CACHE_FILE, createCachingRegistry, incrementalScan, loadScanCache, scanSettings } from "./scan-cache.js";
+import { CODE_PREFIX } from "./spec-graph.js";
 import { redactSecrets } from "./redaction.js";
 import { REVERSE_KINDS, planCandidates } from "./reverse-engineer.js";
 import {
@@ -63,8 +70,6 @@ const SYNC_PATH_LIMIT = 100;
 
 // Methods owned by later specs (contract §9). The owner spec replaces each stub.
 const LATER_METHODS = Object.freeze({
-  impact: "spec 016",
-  trace: "spec 016",
   buildContext: "spec 015",
   exportSpeckit: "spec 017",
   generateAgentFiles: "spec 017",
@@ -147,7 +152,8 @@ function countBy(values, keyOf) {
 
 // findingsWriter: the spec 012 writer that sync records findings through; null runs sync without findings (tests).
 export function createSpecService({
-  root, clock = () => new Date(), actor, fetchImpl, evidenceProvider, findingsWriter = recordFindings
+  root, clock = () => new Date(), actor, fetchImpl, evidenceProvider, findingsWriter = recordFindings,
+  parserRegistry = createDefaultParserRegistry()
 } = {}) {
   const store = createSpecStore({ root, clock });
   const who = checkActor(actor);
@@ -1568,16 +1574,56 @@ export function createSpecService({
 
   // ---------- spec vs code (spec 014, data-model.md) ----------
 
-  async function compareNow(generatedAt) {
-    const provider = evidenceProvider ?? new BabelEvidenceProvider({ root });
+  // Code facts for compare and impact (spec 016). With the default provider the scan goes through the scan cache:
+  // unchanged files are neither read nor parsed, and `readText` reads a reused file from disk only when asked.
+  // `useCache: false` parses everything; `paths` limits the rescan. Nothing is written here.
+  async function codeFacts(project, { paths = [], full = false, useCache = true } = {}) {
+    if (evidenceProvider) {
+      const facts = await evidenceProvider.scan({ paths: [] });
+      const contents = new Map((facts.scan?.files ?? []).map((file) => [file.path, file.content]));
+      return { facts, readText: (path) => contents.get(path) ?? null, scanCache: null, drift: null, hadCache: false, settings: null };
+    }
+    const settings = scanSettings(project.settings?.scan);
+    const cache = useCache ? await loadScanCache(store.paths.specDir) : null;
+    const inc = await incrementalScan(root, { cache, settings, paths, full });
+    const registry = createCachingRegistry(parserRegistry, inc.entries);
+    const provider = new BabelEvidenceProvider({ root, parserRegistry: registry, scanImpl: async () => inc.scan });
     const facts = await provider.scan({ paths: [] });
-    const contents = new Map((facts.scan?.files ?? []).map((file) => [file.path, file.content]));
+    const scanned = new Map(inc.scan.files.map((file) => [file.path, file]));
+    const loaded = new Map();
+    const readText = (path) => {
+      const file = scanned.get(path);
+      if (!file) return null;
+      if (typeof file.content === "string") return file.content;
+      if (!loaded.has(path)) {
+        let text = null;
+        try {
+          text = readFileSync(join(root, ...path.split("/")), "utf8");
+        } catch {
+          // A file removed since the walk reads as missing.
+        }
+        loaded.set(path, text);
+      }
+      return loaded.get(path);
+    };
+    return { facts, readText, scanCache: inc.toCache(), drift: inc.drift, hadCache: inc.hadCache, settings, cache };
+  }
+
+  async function compareNow(generatedAt, project, scope = {}) {
+    const code = await codeFacts(project, scope);
     const report = await compareSpecToCode({
-      items: await store.listItems(), links: await store.listLinks(), scan: facts.scan, codeGraph: facts.codeGraph,
-      symbols: facts.symbols, routes: facts.routes, readText: (path) => contents.get(path) ?? null,
+      items: await store.listItems(), links: await store.listLinks(), scan: code.facts.scan, codeGraph: code.facts.codeGraph,
+      symbols: code.facts.symbols, routes: code.facts.routes, readText: code.readText,
       storeRevision: await store.revision()
     });
-    return { generatedAt, ...report };
+    if (report.scan?.truncated) {
+      const maxFiles = code.settings?.maxFiles ?? null;
+      report.diagnostics.push({
+        code: "scan-truncated", maxFiles,
+        message: `Scan stopped at ${maxFiles ?? "the file cap"} files; raise settings.scan.maxFiles in .spec/project.json to scan the rest`
+      });
+    }
+    return { report: { generatedAt, ...report }, scanCache: code.scanCache };
   }
 
   async function checkSyncInput(body) {
@@ -1586,10 +1632,13 @@ export function createSpecService({
     if (full !== undefined && typeof full !== "boolean") throw invalid("full", "type", "must be a boolean");
     if (!Array.isArray(paths)) throw invalid("paths", "type", "must be an array of paths");
     if (paths.length > SYNC_PATH_LIMIT) throw invalid("paths", "max", `must have at most ${SYNC_PATH_LIMIT} entries`);
+    const checked = [];
     for (const [index, path] of paths.entries()) {
       if (typeof path !== "string" || path.length === 0) throw invalid(`paths[${index}]`, "type", "must be a non-empty string");
-      await resolveInsideRoot(root, path, { mustExist: true });
+      checked.push((await resolveInsideRoot(root, path, { mustExist: true })).relative);
     }
+    // The root itself ("." resolves to "") means the whole tree.
+    return { paths: checked.includes("") ? [] : checked, full: full === true };
   }
 
   const findingSeverity = (severity) => (severity === "none" ? "info" : severity);
@@ -1659,11 +1708,12 @@ export function createSpecService({
     const { dryRun, idempotencyKey, ...request } = isObject(body) ? body : {};
     // Options may come as the second argument (CLI, MCP) or inside the input (product scope §6.6).
     const options = readOptions(rawOptions ?? { dryRun, idempotencyKey });
+    let scope;
     return mutate("sync", [request], options, async () => {
-      await checkSyncInput(isObject(body) ? request : body);
+      scope = await checkSyncInput(isObject(body) ? request : body);
       await requireAgent("propose");
     }, async (ctx) => {
-      const report = await compareNow(ctx.now);
+      const { report, scanCache } = await compareNow(ctx.now, ctx.project, scope);
       const files = [];
       const cache = [];
       let created = [];
@@ -1684,6 +1734,7 @@ export function createSpecService({
         report.diagnostics.push({ code: "findings-writer-missing", message: "No findings writer is available; findings were not recorded" });
       }
       cache.unshift({ name: VERIFICATION_CACHE, value: report, listed: true });
+      if (scanCache) cache.push({ name: SCAN_CACHE_FILE, value: scanCache });
       const counts = report.summary;
       return {
         result: report,
@@ -1703,10 +1754,11 @@ export function createSpecService({
   async function verify({ failOn = "high" } = {}) {
     if (!SEVERITY_ORDER.includes(failOn)) throw invalid("failOn", "enum", `must be one of: ${SEVERITY_ORDER.join(", ")}`);
     await requireRead();
-    await store.readProject();
+    const project = await store.readProject();
     const now = clock();
     if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError("clock must return a valid Date");
-    const report = await compareNow(now.toISOString());
+    // verify reads the scan cache to skip parsing but leaves it as sync wrote it.
+    const { report } = await compareNow(now.toISOString(), project);
     try {
       await store.writeCache(VERIFICATION_CACHE, report);
     } catch {
@@ -1715,6 +1767,112 @@ export function createSpecService({
     const worst = worstSeverity(report);
     const failed = failOn !== "none" && worst !== "none" && SEVERITY_ORDER.indexOf(worst) >= SEVERITY_ORDER.indexOf(failOn);
     return { report, failOn, failed, worst };
+  }
+
+  // ---------- impact and trace (spec 016, data-model.md) ----------
+  // Both are read-only: they read the store and the scan cache and write nothing, not even the cache.
+
+  const IMPACT_FORMS = ["id", "paths", "changed"];
+  const prefixedRevision = (value) => (value ? (String(value).startsWith("sha256:") ? value : `sha256:${value}`) : null);
+
+  function checkStartId(id, path = "id") {
+    if (typeof id !== "string" || id.length === 0) throw invalid(path, "type", "must be a non-empty string");
+    if (!isItemId(id) && !CODE_REF_PATTERN.test(id)) throw invalid(path, "pattern", "must be an item ID or a code ref");
+  }
+
+  // Throws NOT_FOUND unless `id` is an item in the store or a node of the graph about to be walked.
+  function requireStart(id, items, graphHas) {
+    const item = items.find((entry) => entry.id === id);
+    if (isItemId(id) ? !item : !graphHas(id)) throw new SpecError("NOT_FOUND", `No item or code node ${id}`, { id });
+    return item ?? null;
+  }
+
+  async function impact(input) {
+    if (!isObject(input)) throw invalid("input", "type", "must be an object with one of id, paths or changed");
+    const forms = IMPACT_FORMS.filter((key) => input[key] !== undefined);
+    if (forms.length !== 1) {
+      throw invalid("input", "oneOf", "must have exactly one of id, paths or changed", { forms });
+    }
+    const [form] = forms;
+    if (form === "id") checkStartId(input.id);
+    if (form === "changed" && input.changed !== true) throw invalid("changed", "type", "must be true");
+    let requested = [];
+    if (form === "paths") {
+      const { paths } = input;
+      if (!Array.isArray(paths) || paths.length === 0) throw invalid("paths", "type", "must be a non-empty array of paths");
+      if (paths.length > SYNC_PATH_LIMIT) throw invalid("paths", "max", `must have at most ${SYNC_PATH_LIMIT} entries`);
+      for (const [index, path] of paths.entries()) {
+        if (typeof path !== "string" || path.length === 0) throw invalid(`paths[${index}]`, "type", "must be a non-empty string");
+        const { relative } = await resolveInsideRoot(root, path);
+        if (relative === "") throw invalid(`paths[${index}]`, "pattern", "must name a file or folder below the root");
+        requested.push(relative);
+      }
+      requested = [...new Set(requested)];
+    }
+    await requireRead();
+    const project = await store.readProject();
+    if (form === "changed" && !(await loadScanCache(store.paths.specDir))) {
+      throw new SpecError("VALIDATION_FAILED", "No scan cache to compare with; run speccraft sync first", { reason: "no-scan-cache" });
+    }
+
+    const items = await store.listItems();
+    const links = await store.listLinks();
+    const changesets = await store.listChangesets();
+    const code = await codeFacts(project);
+    const codeGraph = code.facts.codeGraph;
+    const revisions = { storeRevision: await store.revision(), codeRevision: prefixedRevision(code.facts.scan?.revision) };
+
+    if (form === "id") {
+      const codeIds = new Set((codeGraph?.nodes ?? []).map((node) => `${CODE_PREFIX}${node.id}`));
+      const linkEnds = new Set(links.flatMap((link) => [link.from, link.to]));
+      const item = requireStart(input.id, items, (id) => codeIds.has(id) || linkEnds.has(id));
+      const ctx = createImpactContext({ items, links, changesets, codeGraph, extraStatuses: item ? [item.status] : [] });
+      if (!ctx.nodesById.has(input.id)) throw new SpecError("NOT_FOUND", `No item or code node ${input.id}`, { id: input.id });
+      return impactFromItem(ctx, input.id, revisions);
+    }
+
+    const ctx = createImpactContext({ items, links, changesets, codeGraph });
+    const drift = code.drift ?? { added: [], changed: [], removed: [] };
+    if (form === "changed") {
+      const changes = [
+        ...drift.added.map((path) => ({ path, change: "added" })),
+        ...drift.changed.map((path) => ({ path, change: "changed" })),
+        ...drift.removed.map((path) => ({ path, change: "removed" }))
+      ];
+      return impactFromPaths(ctx, changes, { kind: "changed", computedFrom: "scan-cache", ...revisions });
+    }
+
+    const scanned = (code.facts.scan?.files ?? []).map((file) => file.path);
+    const added = new Set(code.hadCache ? drift.added : []);
+    const changes = new Map();
+    for (const path of requested) {
+      const under = scanned.filter((entry) => entry === path || entry.startsWith(`${path}/`));
+      if (under.length > 0) {
+        for (const entry of under) changes.set(entry, added.has(entry) ? "added" : "changed");
+        continue;
+      }
+      // Not a scanned source file: it still exists (a doc, a skipped file) or it was removed.
+      const exists = await stat(join(root, ...path.split("/"))).then(() => true, () => false);
+      changes.set(path, exists ? "changed" : "removed");
+    }
+    return impactFromPaths(ctx, [...changes].map(([path, change]) => ({ path, change })), { computedFrom: "input", ...revisions });
+  }
+
+  async function traceItem(id, { depth = TRACE_DEFAULT_DEPTH } = {}) {
+    checkStartId(id);
+    if (!Number.isInteger(depth) || depth < 1 || depth > TRACE_MAX_DEPTH) {
+      throw invalid("depth", "max", `must be an integer from 1 to ${TRACE_MAX_DEPTH}`);
+    }
+    await requireRead();
+    await store.readProject();
+    const items = await store.listItems();
+    const links = await store.listLinks();
+    const linkEnds = new Set(links.flatMap((link) => [link.from, link.to]));
+    const item = requireStart(id, items, (ref) => linkEnds.has(ref));
+    // Links only: code-graph edges are not followed, so code nodes appear only as link endpoints.
+    const ctx = createImpactContext({ items, links, codeGraph: null, extraStatuses: item ? [item.status] : [] });
+    if (!ctx.nodesById.has(id)) throw new SpecError("NOT_FOUND", `No item or code node ${id}`, { id });
+    return traceFrom(ctx, id, { depth });
   }
 
   // ---------- doctor (contract §3) ----------
@@ -1903,6 +2061,8 @@ export function createSpecService({
     reverse,
     sync,
     verify,
+    impact,
+    trace: traceItem,
     ...stubs
   };
   Object.defineProperty(service, "actor", { value: who, enumerable: true });

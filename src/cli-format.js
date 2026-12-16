@@ -160,7 +160,22 @@ function comparisonRows(report, { dryRun = false } = {}) {
   return rows;
 }
 
+// Spec 016: the message line, then one row per affected item, test and open changeset.
+function impactRows(report) {
+  const rows = [report.message];
+  for (const entry of report.changedCode) rows.push(`changed  ${entry.change}  ${entry.path}`);
+  for (const entry of report.affected) {
+    const links = entry.path.filter((step) => step.link).map((step) => step.link).join(",");
+    rows.push(`${entry.id}  ${entry.severity}  ${entry.distance}  ${entry.linkStatus}  ${links}`);
+  }
+  for (const entry of report.tests) rows.push(`test  ${entry.id}  via ${entry.via}`);
+  for (const entry of report.changesets) rows.push(`changeset  ${entry.id}  ${entry.targets.join(",")}  ${entry.title}`);
+  if (report.truncatedDepth !== null) rows.push(`note: traversal stopped at depth ${report.truncatedDepth}`);
+  return rows;
+}
+
 const FORMATS = {
+  impact: (value) => lines(impactRows(value)),
   sync: (value, options) => lines(comparisonRows(value.result, options)),
   verify: (value) => lines([...comparisonRows(value.report), `worst ${value.worst}, fail-on ${value.failOn}: ${value.failed ? "failed" : "passed"}`]),
   review: (value, options) => lines(reviewRows(value, options)),
