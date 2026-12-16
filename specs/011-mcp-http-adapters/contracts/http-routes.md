@@ -1,6 +1,6 @@
 # Contract: HTTP routes
 
-**Status**: Draft, 2026-11-27
+**Status**: Implemented 2026-12-16. Changes made during implementation are listed in [tasks.md](../tasks.md), "Analysis" and "Status"
 **Owner module**: `src/http-routes.js` (table), `src/http-server.js` (server)
 
 ## 1. Shared rules

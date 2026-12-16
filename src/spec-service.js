@@ -614,13 +614,19 @@ export function createSpecService({
   }
 
   async function updateItem(id, patch, rawOptions) {
-    const options = readOptions(rawOptions, { allowRationale: true });
-    return mutate("updateItem", [id, patch, { rationale: options.rationale }], options, async () => {
+    const { expectedVersion, ...rest } = isObject(rawOptions) ? rawOptions : {};
+    const options = readOptions(isObject(rawOptions) ? rest : rawOptions, { allowRationale: true });
+    if (expectedVersion !== undefined && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) {
+      throw invalid("options.expectedVersion", "type", "must be an integer >= 1");
+    }
+    return mutate("updateItem", [id, patch, { rationale: options.rationale, expectedVersion }], options, async () => {
       if (parseId(id)?.prefix === "FIND") throw invalid("id", "pattern", "use resolveFinding");
       requireItemId(id);
       await requireAgent("propose");
     }, async (ctx) => {
       const item = await store.readItem(id);
+      // Optional caller check (spec 011 A3); the store still checks the version it read.
+      if (expectedVersion !== undefined && item.version !== expectedVersion) throw versionConflict(id, expectedVersion, item.version);
       checkPatch(item, patch);
       if (item.status === "draft" || item.status === "proposed") {
         if (!isHuman && !isCreator(item)) throw permissionDenied("propose", { id, reason: "only the creator may edit in place" });

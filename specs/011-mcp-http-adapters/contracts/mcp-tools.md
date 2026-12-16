@@ -1,6 +1,6 @@
 # Contract: MCP tools
 
-**Status**: Draft, 2026-11-27
+**Status**: Implemented 2026-12-16. Changes made during implementation are listed in [tasks.md](../tasks.md), "Analysis" and "Status"
 **Owner module**: `src/mcp-tools.js` (definitions), `src/mcp-server.js` (protocol)
 **Protocol**: MCP `2025-06-18`, JSON-RPC 2.0, newline-delimited JSON on stdio
 

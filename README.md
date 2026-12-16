@@ -25,13 +25,16 @@ Requires Node.js 20 or newer.
 npm test
 ```
 
-Run the local platform API:
+Run the HTTP API on a repository that has a `.spec/` store:
 
 ```powershell
-npm run platform
+node bin/speccraft.js token create --actor human:alice --kind human
+node bin/speccraft.js serve
 ```
 
-The API listens on `http://127.0.0.1:8787` by default. It exposes health, repository scan, candidate reconstruction, file-hash drift, context, provider health/completion, and endpoints to submit in-memory proposals and list them (`/api/findings`). Set `PLATFORM_REPOSITORY_ROOT` to the directory the service may scan; the default is the server's working directory. The service never executes repository code. Protected routes accept loopback requests when `PLATFORM_TOKEN` is unset; non-loopback requests need a configured bearer token. Request bodies are limited to 1,000,000 bytes, and the local process caps its rate-limit buckets and pending proposals. Route details and limits are in [the platform specification](docs/platform-specification.md).
+The API listens on `http://127.0.0.1:8787` by default and serves the `.spec/` store through the same service as the CLI: items, links, trace and impact, context, review findings, sync, change sets and the audit log. Every route except `GET /api/health` needs `Authorization: Bearer <token>`, also from loopback; the token decides the actor. The server will not bind to a non-loopback host until an actor has a token. Request bodies are limited to 1,000,000 bytes and requests to 60 per minute per peer address. The service never executes repository code.
+
+Coding agents connect with `node bin/speccraft.js mcp`, an MCP server on stdio. Agents can read and propose; only a person approves. See [the user guide](docs/user-guide.md#start-the-http-api) for routes, tokens and the MCP setup.
 
 ## Preview the product page
 

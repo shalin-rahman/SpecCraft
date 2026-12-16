@@ -7,10 +7,10 @@ Generated on 2026-12-16 by `npm run progress` from the checkboxes in each `specs
 | Scope | Specs done | Tasks done | Progress |
 |---|---|---|---|
 | Hardening (001 to 007) | 7 of 7 | 63 of 63 | 100% |
-| v1 product (008 to 019) | 8 of 12 | 125 of 239 | 52% |
-| All specs | 15 of 19 | 188 of 302 | 62% |
+| v1 product (008 to 019) | 9 of 12 | 184 of 239 | 77% |
+| All specs | 16 of 19 | 247 of 302 | 82% |
 
-Next up: **011 MCP and HTTP adapters**. Its dependencies are done.
+Next up: **017 Spec Kit interop**. Its dependencies are done.
 
 ## v1 specs in build order
 
@@ -26,11 +26,11 @@ Status values: **Done**, **Done, N deferred** (every other task is done; N tasks
 | 4 | [012 Review findings](../specs/012-spec-review-findings/tasks.md) | Deterministic review engine; `FIND` items with fingerprints that reopen or close on repeat runs | 008, 009 | 17 / 17 | Done |
 | 5 | [013 Brownfield candidates](../specs/013-brownfield-candidates/tasks.md) | `reverse` creates candidates with evidence; skips covered code and rejected items; reruns write nothing | 008, 009, 010 | 18 / 20 (2 deferred) | Done, 2 deferred |
 | 6 | [014 Spec vs code](../specs/014-spec-vs-code/tasks.md) | `verify` and `sync`; `buildSpecGraph`; requirement-to-code and requirement-to-test links | 008, 009, 012, 013 | 14 / 16 (2 deferred) | Done, 2 deferred |
-| 7 | [016 Impact and incremental sync](../specs/016-impact-incremental-sync/tasks.md) | Impact and trace over items and links; scan cache for incremental sync | 009, 014 | 14 / 16 (2 deferred) | Done, 2 deferred |
+| 7 | [016 Impact and incremental sync](../specs/016-impact-incremental-sync/tasks.md) | Impact and trace over items and links; scan cache for incremental sync | 009, 014 | 15 / 16 (1 deferred) | Done, 1 deferred |
 | 8 | [015 Context compiler](../specs/015-context-compiler/tasks.md) | Token-budgeted context package with redaction; replaces the substring search for CLI and MCP | 008, 009, 010, 014, 016 | 11 / 13 (2 deferred) | Done, 2 deferred |
-| 9 | [011 MCP and HTTP adapters](../specs/011-mcp-http-adapters/tasks.md) | MCP server on stdio and rebuilt HTTP API; both call only the service | 008, 009, 012, 013, 014, 015, 016 | 0 / 58 | Ready |
-| 10 | [017 Spec Kit interop](../specs/017-speckit-agent-interop/tasks.md) | `export --target speckit`, import, and agent instruction files; no Spec Kit install needed | 008, 009, 010, 011 | 0 / 14 | Blocked |
-| 11 | [018 Web review UI](../specs/018-web-review-ui/tasks.md) | Review queue at `/ui/`: approve or reject with rationale, impact and context views | 011, 012, 015, 016 | 0 / 17 | Blocked |
+| 9 | [011 MCP and HTTP adapters](../specs/011-mcp-http-adapters/tasks.md) | MCP server on stdio and rebuilt HTTP API; both call only the service | 008, 009, 012, 013, 014, 015, 016 | 58 / 58 | Done |
+| 10 | [017 Spec Kit interop](../specs/017-speckit-agent-interop/tasks.md) | `export --target speckit`, import, and agent instruction files; no Spec Kit install needed | 008, 009, 010, 011 | 0 / 14 | Ready |
+| 11 | [018 Web review UI](../specs/018-web-review-ui/tasks.md) | Review queue at `/ui/`: approve or reject with rationale, impact and context views | 011, 012, 015, 016 | 0 / 17 | Ready |
 | — | [019 Release and quality gates](../specs/019-release-quality-gates/tasks.md) | `npx speccraft` package, CI, benchmarks, quality scoring, release docs | see phases below | 5 / 22 | In progress |
 
 ### Spec 019 phases
@@ -40,7 +40,7 @@ Status values: **Done**, **Done, N deferred** (every other task is done; N tasks
 | 1. Package | 010 (needs `src/cli.js`) | 3 / 7 | In progress |
 | 2. CI | 010 | 0 / 4 | Ready |
 | 3. Performance benchmarks | 011 to 016 | 1 / 3 | In progress |
-| 4. Quality scoring | 011 to 016 | 0 / 4 | Blocked |
+| 4. Quality scoring | 011 to 016 | 0 / 4 | Ready |
 | 5. Release docs | phases 1 to 4 | 1 / 3 | In progress |
 | 6. Converge | all earlier phases | 0 / 1 | Blocked |
 

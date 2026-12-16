@@ -2,7 +2,7 @@
 
 **Feature Branch**: `016-impact-incremental-sync`
 **Created**: 2026-11-27
-**Status**: Implemented 2026-12-16 apart from the MCP tools (spec 011) and the labelled set and bench (spec 019); see tasks.md
+**Status**: Implemented 2026-12-16 apart from the labelled set and bench (spec 019); the MCP tools came with spec 011. See tasks.md
 **Scope**: [product scope](../../docs/product-scope.md) capability 016; covers FR-014 and FR-015 of the Product Specification.
 
 ## Summary

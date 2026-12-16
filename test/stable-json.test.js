@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SpecError } from "../src/spec-errors.js";
-import { parseStoredJson, stableStringify } from "../src/stable-json.js";
+import { parseStoredJson, stableStringify, stableStringifyCompact } from "../src/stable-json.js";
+
+test("compact form sorts keys without whitespace", () => {
+  assert.equal(stableStringifyCompact({ b: [2, { d: 1, c: undefined }], a: "x" }), '{"a":"x","b":[2,{"d":1}]}');
+  assert.deepEqual(JSON.parse(stableStringifyCompact({ z: 1, y: { x: null } })), JSON.parse(stableStringify({ z: 1, y: { x: null } })));
+});
 
 test("sorts keys recursively", () => {
   assert.equal(stableStringify({ b: 1, a: { d: 2, c: 3 } }), '{\n  "a": {\n    "c": 3,\n    "d": 2\n  },\n  "b": 1\n}\n');

@@ -1,7 +1,7 @@
 # Implementation Plan: MCP and HTTP adapters
 
 **Branch**: `011-mcp-http-adapters` | **Date**: 2026-11-27 | **Spec**: [spec.md](spec.md)
-**Status**: Draft, 2026-11-27
+**Status**: Implemented 2026-12-16; see tasks.md
 
 ## Summary
 

@@ -1,8 +1,13 @@
-import { createPlatformServer } from "./platform-http.js";
+// `npm run platform`: starts the HTTP API. Host and port come from SPECCRAFT_HOST, SPECCRAFT_PORT or PORT.
+import { startHttpServer } from "./http-server.js";
+import { isSpecError } from "./spec-errors.js";
 
-const port = Number(process.env.PORT ?? 8787);
-const server = createPlatformServer();
+const root = process.env.SPECCRAFT_ROOT ?? process.env.PLATFORM_REPOSITORY_ROOT ?? process.cwd();
 
-server.listen(port, "127.0.0.1", () => {
-  console.log(`SpecCraft platform listening on http://127.0.0.1:${port}`);
-});
+try {
+  const { url } = await startHttpServer({ root });
+  process.stderr.write(`SpecCraft listening on ${url}\n`);
+} catch (error) {
+  process.stderr.write(`${isSpecError(error) ? `${error.code}: ${error.message}` : error?.stack ?? error}\n`);
+  process.exitCode = 1;
+}

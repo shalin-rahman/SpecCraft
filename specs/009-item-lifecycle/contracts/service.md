@@ -241,6 +241,7 @@ patch = { title?, statement?, tags?, evidence?, confidence?, ...typeFields }
   - `approved`: build change set `{ title: "Update " + id, rationale: options.rationale ?? "Edit of approved item", operations: [{ op: "update", target: id, baseVersion: item.version, patch }] }` and call the same code as `createChangeset`. Audit `changeset.create`. `writes` lists the project file and the change set file only.
   - `deprecated`, `rejected`: `INVALID_TRANSITION`, `details: { id, status, action: "update" }`.
 - `options.rationale` (string, optional) is accepted only by `updateItem`, for the change set rationale.
+- `options.expectedVersion` (integer ≥ 1, optional, added by spec 011 on 2026-12-16): when given and not equal to the stored version, `VERSION_CONFLICT` with `details: { target, baseVersion, currentVersion }`, nothing written. Omitted means no caller check. The MCP tool `spec-item-update` and `PATCH /api/items/:id` always pass it.
 
 ### `async transition(id, { action, rationale, evidence = [] }, options)`
 

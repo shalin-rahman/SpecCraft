@@ -10,6 +10,8 @@ import { parseArgs } from "node:util";
 import { createToken, listTokens, revokeToken } from "./actor-tokens.js";
 import { loadAgents } from "./agent-permissions.js";
 import { formatError, formatHuman, formatJson } from "./cli-format.js";
+import { startHttpServer } from "./http-server.js";
+import { createMcpServer } from "./mcp-server.js";
 import { redactSecrets } from "./redaction.js";
 import { FINDINGS_EXIT_CODE, SpecError, isSpecError } from "./spec-errors.js";
 import { parseId } from "./spec-schema.js";
@@ -526,6 +528,33 @@ export const COMMANDS = Object.freeze([
     path: ["token", "list"], positionals: none, options: {}, tokenCommand: true, format: "token-list",
     summary: "List actors and whether each has a token",
     run: ({ root }) => listTokens(root)
+  },
+  {
+    path: ["serve"], positionals: none, options: { host: str, port: str }, needsStore: false, longRunning: true,
+    summary: "Start the HTTP API (127.0.0.1:8787 by default)",
+    async run({ root, values, io, err }) {
+      let port;
+      if (values.port !== undefined) {
+        if (!/^\d{1,5}$/.test(values.port)) throw cliInvalid("port", "--port must be an integer from 0 to 65535");
+        port = Number(values.port);
+      }
+      const { server, url } = await startHttpServer({ root, env: io.env, clock: io.clock, host: values.host, port });
+      err(`SpecCraft listening on ${url}\n`);
+      await new Promise((resolveClosed) => server.once("close", resolveClosed));
+      return 0;
+    }
+  },
+  {
+    path: ["mcp"], positionals: none, options: {}, needsStore: false, longRunning: true,
+    summary: "Run the MCP server on stdin and stdout",
+    async run({ root, io, err }) {
+      const server = createMcpServer({
+        serviceFactory: ({ actor }) => createSpecService({ root, clock: io.clock, actor }),
+        input: io.stdin, output: io.stdout, env: io.env, log: (line) => err(`${line}\n`)
+      });
+      await server.done;
+      return 0;
+    }
   }
 ].map((command) => Object.freeze(command)));
 
@@ -661,6 +690,9 @@ async function runCommand(rawArgv, io, out, err) {
   if (command.needsStore !== false && !existsSync(join(root, ".spec", "project.json"))) {
     throw new SpecError("STORE_NOT_INITIALIZED", "No SpecCraft store here; run speccraft init first", {});
   }
+
+  // serve and mcp pick their actor per request or per session (spec 011), so no CLI actor is resolved for them.
+  if (command.longRunning) return { code: await command.run({ root, values, io, err }) };
 
   // On token commands --actor names the token's actor; the person running is resolved without it (contract §5.1).
   const actorFlag = command.tokenCommand ? undefined : values.actor;

@@ -46,6 +46,13 @@ export function stableStringify(value) {
   return `${JSON.stringify(normalized, null, 2)}\n`;
 }
 
+// Same key order as stableStringify, without whitespace or trailing newline (MCP tool text, spec 011 FR-005).
+export function stableStringifyCompact(value) {
+  const normalized = normalize(value, new Set(), "$");
+  if (normalized === undefined) throw new TypeError("Cannot serialize undefined");
+  return JSON.stringify(normalized);
+}
+
 export function parseStoredJson(text, relativePath) {
   const cleaned = String(text).replace(/^﻿/, "").replace(/\r\n/g, "\n");
   try {

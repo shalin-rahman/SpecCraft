@@ -2,7 +2,7 @@
 
 **Feature Branch**: `011-mcp-http-adapters`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented 2026-12-16; see tasks.md
 **Scope**: [product scope](../../docs/product-scope.md), section 4 (capabilities: FR-017, FR-019, FR-024 single team) and section 6 (shared contracts)
 **Depends on**: 008 (store), 009 (service layer, lifecycle, permissions), 012, 013, 014, 015, 016 (service methods the adapters expose)
 

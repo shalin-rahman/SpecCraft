@@ -1,10 +1,10 @@
 # Using the local SpecCraft service
 
-This guide covers the reference service in this repository. It runs locally and keeps scan results and proposals in memory; it is not a production deployment.
+This guide covers the reference service in this repository: the `speccraft` CLI, the HTTP API and the MCP server, all working on a `.spec/` folder in your repository. It runs locally; it is not a production deployment.
 
 ## Keep requirements in `.spec/` with the CLI
 
-The `speccraft` command reads and changes the `.spec/` store through the same service the adapters will use ([spec 010](../specs/010-cli/spec.md)). The package is not published yet. From a checkout, run `node bin/speccraft.js`, or run `npm link` once so `speccraft` is on your path. The examples below use `speccraft`.
+The `speccraft` command reads and changes the `.spec/` store through the same service the HTTP API and the MCP server use ([spec 010](../specs/010-cli/spec.md)). The package is not published yet. From a checkout, run `node bin/speccraft.js`, or run `npm link` once so `speccraft` is on your path. The examples below use `speccraft`.
 
 Create the store at the root of your Git repository. Running it from a subfolder finds the repository root, and running it twice changes nothing:
 
@@ -37,7 +37,7 @@ speccraft doctor
 
 It checks that every file loads, that the audit hash chain is intact (it names the first broken record), that references point at existing records, that ID counters are ahead of the IDs in use, and that no lock is older than 10 minutes.
 
-**Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. The HTTP adapter that checks these tokens is spec 011 and is not built yet.
+**Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. See [Call the HTTP API](#call-the-http-api).
 
 Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact`, `trace` and `context` are available. `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011 and 017 and are not available yet.
 
@@ -159,65 +159,60 @@ It starts at the item, follows approved links up to three steps, scores what it 
 
 The same store and code give the same bytes, with no timestamps, so an agent pipeline can cache packages by hash. `context` writes nothing.
 
-## Start the service
+## Start the HTTP API
 
-Use Node.js 20 or newer. In a fresh checkout, install dependencies with `npm ci` and start the service in one PowerShell window:
+The HTTP API serves the same `.spec/` store as the CLI ([spec 011](../specs/011-mcp-http-adapters/contracts/http-routes.md)). Every route calls one service method, so lifecycle rules, permissions and errors are the same as on the command line.
 
-```powershell
-npm ci
-$env:PLATFORM_REPOSITORY_ROOT = (Get-Location).Path
-npm run platform
-```
-
-`npm ci` replaces an existing `node_modules` folder. If this checkout is already installed, skip that command. The API listens at `http://127.0.0.1:8787` unless `PORT` is set. The configured repository root and its descendants are the only paths the service will scan. If `PLATFORM_REPOSITORY_ROOT` is unset, the server's working directory becomes the root.
-
-Use a second PowerShell window for requests. If `PLATFORM_TOKEN` is configured for the server, send its value as a bearer token on every route except health. Without a configured token, protected routes accept loopback callers only; remote callers are rejected.
+Create a token for each person and agent that will call it. The token is printed once; only its SHA-256 hash is kept in `.spec/agents.json`:
 
 ```powershell
-$headers = @{}
-if ($env:PLATFORM_TOKEN) {
-  $headers.Authorization = "Bearer $env:PLATFORM_TOKEN"
-}
+speccraft token create --actor human:alice --kind human
+speccraft serve
 ```
 
-## Scan and inspect a repository
+`serve` prints `SpecCraft listening on http://127.0.0.1:8787` to stderr and runs until you stop it. Use `--host` and `--port` to change the address, or set `SPECCRAFT_HOST` and `SPECCRAFT_PORT` (`PORT` also works). `serve` uses the same root as other commands: `--root`, or the nearest folder above the working directory that holds `.spec/project.json`. `npm run platform` starts the same server from a checkout, with the root taken from `SPECCRAFT_ROOT` or the working directory.
+
+The server binds to `127.0.0.1` by default. It refuses to start on any other host, such as `--host 0.0.0.0` for a shared team server, until at least one actor has a token.
+
+## Call the HTTP API
+
+Send `Authorization: Bearer <token>` on every `/api/` route except `GET /api/health`, also from the same machine. The token decides the actor; an `X-SpecCraft-Actor` header is ignored. A missing, unknown or revoked token gives 401 `AUTH_REQUIRED`. `speccraft token revoke --actor human:alice` takes effect on the next request, without a restart.
 
 ```powershell
-$body = @{ root = (Get-Location).Path } | ConvertTo-Json
-$scan = Invoke-RestMethod http://127.0.0.1:8787/api/scan -Method Post -ContentType "application/json" -Headers $headers -Body $body
-$scan.scan.revision
+$headers = @{ Authorization = "Bearer <token from token create>" }
+Invoke-RestMethod http://127.0.0.1:8787/api/whoami -Headers $headers
+Invoke-RestMethod "http://127.0.0.1:8787/api/items?type=requirement" -Headers $headers
+Invoke-RestMethod http://127.0.0.1:8787/api/items/REQ-0001 -Headers $headers
 ```
 
-The scanner handles JavaScript, TypeScript, and Python source files. It skips configured dependency/build folders and a small list of secret filenames, limits a scan to 10,000 files and 512 KB per file by default, and does not run repository code. Its filename exclusions are not a general secret scanner.
-
-The API rejects request bodies larger than 1,000,000 bytes. Its default limit is 60 requests per minute per peer address. These counters are local to the process; they are not shared across server instances.
-
-Use the completed scan for repository context or candidate reconstruction:
+Changes use the same rules as the CLI. An agent token can create and propose; approving needs a human token:
 
 ```powershell
-$body = @{ query = "membership closure" } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8787/api/context -Method Post -ContentType "application/json" -Headers $headers -Body $body
-Invoke-RestMethod http://127.0.0.1:8787/api/reconstruct -Method Post -ContentType "application/json" -Headers $headers -Body "{}"
+$body = @{ action = "approve"; rationale = "Matches the refund policy"; evidence = @("EVD-0003") } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8787/api/items/REQ-0005/transition -Method Post -ContentType "application/json" -Headers $headers -Body $body
 ```
 
-Reconstruction currently emits low-confidence candidates from extracted symbols. `/api/context` still uses substring matching with no budget; spec 011 points it at the `context` compiler above. Neither result confirms business intent. Drift compares file hashes and reports changed, added, or removed files; it does not determine semantic specification drift.
+A change returns `{ result, writes, auditRecord }`. Add `?dryRun=true` to see the planned writes without writing, and an `Idempotency-Key` header to make a retry safe. Errors use the same codes as the CLI, in `{ "error": { "code", "message", "details" } }`, with the HTTP status from the [product scope](product-scope.md) error table.
 
-## Submit a proposal
+The full route list is in [http-routes.md](../specs/011-mcp-http-adapters/contracts/http-routes.md). It covers items, links, trace and impact, context, review and findings, reverse, sync and verify, change sets, clarifications, evidence and the audit log. The routes for Spec Kit export, import and agent files answer 500 `INTERNAL` until spec 017 is built.
 
-Proposal submission requires a scan first and the revision returned by that scan:
+Limits: request bodies up to 1,000,000 bytes (413 above that) and 60 requests per minute per peer address (429 with a `Retry-After` header). The rate limit is kept in process memory and is not shared between server instances.
 
-```powershell
-$proposal = @{
-  expectedRevision = $scan.scan.revision
-  operation = @{ type = "review"; target = "REQ-001" }
-  evidence = @()
-  actor = "local-user"
-} | ConvertTo-Json -Depth 8
+`POST /api/scan`, `/api/reconstruct`, `/api/drift` and `/api/proposals` were removed when the API moved to the `.spec/` store, and now return 404. Use `speccraft reverse` or `POST /api/reverse` for candidates, and `speccraft sync` or `POST /api/sync` for drift. `PLATFORM_TOKEN` is no longer read.
 
-Invoke-RestMethod http://127.0.0.1:8787/api/proposals -Method Post -ContentType "application/json" -Headers $headers -Body $proposal
+## Connect an agent over MCP
+
+`speccraft mcp` runs an MCP server on stdin and stdout for coding agents. Add it to your agent's MCP configuration, with the repository as the working directory:
+
+```json
+{ "command": "speccraft", "args": ["mcp"] }
 ```
 
-Proposals are pending records in process memory, capped at 1,000. When the cap is reached, new proposals return HTTP 503 and earlier proposals remain available. The service does not yet provide review, approval, durable storage, or restart recovery for them. `GET /api/findings` returns the latest scan revision and these pending proposals.
+From a checkout without `npm link`, use `{ "command": "node", "args": ["<checkout>/bin/speccraft.js", "mcp"] }`.
+
+The server offers 19 tools ([mcp-tools.md](../specs/011-mcp-http-adapters/contracts/mcp-tools.md)). The read tools include `spec-requirement-get`, `spec-search`, `spec-trace`, `spec-impact` and `spec-context-build`. The others propose items, links, change sets, clarifications and evidence, record advisory reviews, and run review and sync. No tool approves an item or applies a change set; a person does that with the CLI or the HTTP API.
+
+Every call runs as an agent. The agent ID is `SPECCRAFT_AGENT_ID` if set, otherwise the client name the agent sends when it connects. Agent permissions come from `.spec/agents.json`: by default an agent may read and propose, and it needs the `review` permission to add reviews. An agent never reviews its own proposals.
 
 ## Configure model providers
 
@@ -227,11 +222,10 @@ Keep provider credentials outside source control. A provider can refer to an env
 
 ```powershell
 $env:PROVIDER_CONFIG = Get-Content .\config\providers.local.json -Raw
-$env:PLATFORM_TOKEN = "use-a-secret-from-your-secret-store"
-npm run platform
+speccraft serve
 ```
 
-From the request window:
+From a second window, with `$headers` from [Call the HTTP API](#call-the-http-api):
 
 ```powershell
 $body = @{ prompt = "Review this requirement for missing actors and conditions." } | ConvertTo-Json
@@ -241,4 +235,4 @@ Invoke-RestMethod http://127.0.0.1:8787/api/providers/complete -Method Post -Con
 
 ## Routes and production use
 
-`HmacIdentityVerifier` and `LocalIdentityProvider` provide local HS256 and RS256 token verification in `src/local-identity.js`. The HTTP API does not use those adapters; it only applies its local `PLATFORM_TOKEN` boundary. `src/production-infrastructure.js` re-exports the current and legacy names for compatibility. Production use still requires integration with the chosen identity provider, project authorization, durable storage and audit history, external secret management, distributed rate limiting, deployment controls, and independent security review. See the [v2 team server plan](v2-team-server-plan.md) for the open work.
+`HmacIdentityVerifier` and `LocalIdentityProvider` provide local HS256 and RS256 token verification in `src/local-identity.js`. The HTTP API does not use those adapters; it checks per-actor tokens against the hashes in `.spec/agents.json`. `src/production-infrastructure.js` re-exports the current and legacy names for compatibility. Production use still requires integration with the chosen identity provider, project authorization, durable storage and audit history, external secret management, distributed rate limiting, deployment controls, and independent security review. See the [v2 team server plan](v2-team-server-plan.md) for the open work.

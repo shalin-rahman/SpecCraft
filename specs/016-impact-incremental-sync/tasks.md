@@ -62,7 +62,7 @@ Checked against the code before implementation. Resolutions apply to the tasks b
 - [x] T009 Add `impact({ id | paths | changed })` to the service. Tests: `no form gives VALIDATION_FAILED`, `two forms give VALIDATION_FAILED`, `unknown id gives NOT_FOUND`, `../x gives PATH_OUTSIDE_ROOT`, `changed without cache gives no-scan-cache`, `changed after edit reports src/membership.js from scan-cache`, `impact writes no file` (compare directory listing and mtimes before and after).
 - [x] T010 Add `trace(id, { depth })`. Tests: `trace REQ-0001 depth 1 lists distance-1 items`, `depth 0 and 9 give VALIDATION_FAILED`, `trace does not follow code imports`.
 - [x] T011 Wire CLI `speccraft impact <ID> | --paths a,b | --changed [--json]`. Tests: `impact prints message line`, `impact --json prints report`, `impact with two forms exits with VALIDATION_FAILED code`.
-- [ ] T012 If spec 011 is built, register MCP tools `spec-impact` (`{ id?, paths? }`) and `spec-trace` (`{ id, depth? }`) through its registry. Otherwise spec 011 registers them (mcp-tools.md §4.7 and §4.6). `changed` stays CLI and service only. Tests: `spec-impact returns the report`, `spec-trace returns the trace`, `spec-impact with changed gives VALIDATION_FAILED`. **Deferred to spec 011 (D-34).**
+- [x] T012 If spec 011 is built, register MCP tools `spec-impact` (`{ id?, paths? }`) and `spec-trace` (`{ id, depth? }`) through its registry. Otherwise spec 011 registers them (mcp-tools.md §4.7 and §4.6). `changed` stays CLI and service only. Tests: `spec-impact returns the report`, `spec-trace returns the trace`, `spec-impact with changed gives VALIDATION_FAILED`. **Done by spec 011 on 2026-12-16**: `src/mcp-tools.js`, tests in `test/mcp-server.test.js`. `spec-impact` `paths` takes at most 100 entries, the service limit (spec 011 tasks.md A4).
 
 ## Phase 5: Labelled set, docs, converge
 
@@ -73,20 +73,19 @@ Checked against the code before implementation. Resolutions apply to the tasks b
 
 ## Status (2026-12-16)
 
-- T001-T011 done. Code: `src/repository-platform.js` (options, `walkSourceFiles`, `DEFAULT_SCAN_SETTINGS`), new `src/scan-cache.js` and `src/impact.js`, `src/evidence-provider.js` (range-hash fallback, A1), `src/spec-service.js` (incremental `sync`, `impact`, `trace`; `verify` reads the scan cache but does not write it), `src/cli.js` and `src/cli-format.js` (`impact`). Tests: `test/repository-platform.test.js`, `test/path-guard.test.js`, new `test/scan-cache.test.js` and `test/impact.test.js`; the spec 009 stub test in `test/spec-service.test.js` now expects `impact()` to fail validation instead of being a stub.
+- 15 of 16 tasks done: T001-T012 and T014-T016. Spec 011 did T012 (MCP tools) and added the HTTP routes on 2026-12-16. T013 waits on spec 019 (labelled set and benchmarks), under D-34; see Open items. Code: `src/repository-platform.js` (options, `walkSourceFiles`, `DEFAULT_SCAN_SETTINGS`), new `src/scan-cache.js` and `src/impact.js`, `src/evidence-provider.js` (range-hash fallback, A1), `src/spec-service.js` (incremental `sync`, `impact`, `trace`; `verify` reads the scan cache but does not write it), `src/cli.js` and `src/cli-format.js` (`impact`). Tests: `test/repository-platform.test.js`, `test/path-guard.test.js`, new `test/scan-cache.test.js` and `test/impact.test.js`; the spec 009 stub test in `test/spec-service.test.js` now expects `impact()` to fail validation instead of being a stub.
 - Beyond the listed tests: `sync dryRun writes neither cache`, `impact on a deprecated item starts there and notes the status`, `changed after removing a file starts from link endpoints`.
 - `links` in the report is every approved or proposed link whose two endpoints were reached. Story 1 lists LINK-0004, which ends at a code node and so is on no reported path; the data model now says so.
 
 ## Open items (2026-12-16)
 
-| Item | Why open | Owner |
-| --- | --- | --- |
-| T012 MCP tools `spec-impact` and `spec-trace` | Spec 011 is not built (D-34) | Spec 011, [mcp-tools.md](../011-mcp-http-adapters/contracts/mcp-tools.md) §4.6 and §4.7 |
-| T013 labelled set `benchmarks/labelled/change-impact.json`, recall ≥ 0.80 and precision ≥ 0.70 (SC-004) | Spec 019 is not built | Spec 019 task T017 drafts the set; task T016 scores it |
-| T013 incremental sync timing, 50 changed files (SC-002) | Spec 019 is not built | Spec 019 task T013, metric `incrementalSyncMs` in its data model |
-| T014 `CHANGELOG.md` entry for the 10,000-file default | No changelog yet | Spec 019 task T007 |
+| Item | What is left | Why open | Owner |
+| --- | --- | --- | --- |
+| T013 labelled set `benchmarks/labelled/change-impact.json` | At least 20 cases, both input forms, two fixtures, `reviewStatus: "draft"`. Gate: recall ≥ 0.80 and precision ≥ 0.70 (SC-004, D-26) | Spec 019 is not built (D-34) | Spec 019 task T017 drafts the set; task T016 scores it |
+| T013 incremental sync timing | 50 changed files on the 10k fixture (SC-002) | Spec 019 is not built (D-34) | Spec 019 task T013, metric `incrementalSyncMs` in its data model |
+| T014 `CHANGELOG.md` entry | The scan cap is now `settings.scan.maxFiles`, default 10,000, up from a fixed 2,000 | No changelog yet | Spec 019 task T007 |
 
-SC-002 and SC-004 are not measured until the spec 019 items run.
+SC-002 and SC-004 are not measured until the spec 019 items run. When spec 019 does this work, tick T013 here and run `npm run progress`.
 
 ## Notes
 

@@ -37,3 +37,12 @@ test("default lock path is unchanged", async () => {
     assert.equal(await present(`${filePath}.lock`), true);
   });
 });
+
+test("isPendingDelete treats EPERM and EACCES as lock contention only on Windows", async () => {
+  const { isPendingDelete } = await import("../src/file-job-queue.js");
+  assert.equal(isPendingDelete({ code: "EPERM" }, "win32"), true);
+  assert.equal(isPendingDelete({ code: "EACCES" }, "win32"), true);
+  assert.equal(isPendingDelete({ code: "ENOENT" }, "win32"), false);
+  assert.equal(isPendingDelete({ code: "EPERM" }, "linux"), false);
+  assert.equal(isPendingDelete({ code: "EACCES" }, "darwin"), false);
+});

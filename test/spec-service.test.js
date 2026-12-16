@@ -648,6 +648,23 @@ describe("finding guard (spec 012 T012)", () => {
     await rejectsWith(human.updateItem("FIND-0001", { title: "x" }), "VALIDATION_FAILED", (error) => assert.equal(field(error).path, "id"));
   });
 
+  test("updateItem checks an optional expectedVersion", async () => {
+    const { human, dir } = await setup();
+    const { result } = await human.createItem(requirement());
+    const id = result.item.id;
+    const before = await snapshotSpec(dir);
+    await rejectsWith(human.updateItem(id, { title: "Officer list v2" }, { expectedVersion: 2 }), "VERSION_CONFLICT", (error) => {
+      assert.deepEqual(error.details, { target: id, baseVersion: 2, currentVersion: 1 });
+    });
+    assert.deepEqual(await snapshotSpec(dir), before);
+    await rejectsWith(human.updateItem(id, { title: "x" }, { expectedVersion: 0 }), "VALIDATION_FAILED",
+      (error) => assert.equal(field(error).path, "options.expectedVersion"));
+    const updated = await human.updateItem(id, { title: "Officer list v2" }, { expectedVersion: 1 });
+    assert.equal(updated.result.item.version, 2);
+    // Omitted: no caller check, as before spec 011.
+    assert.equal((await human.updateItem(id, { title: "Officer list v3" })).result.item.version, 3);
+  });
+
   test("transition refuses FIND", async () => {
     const { human } = await setup();
     await rejectsWith(human.transition("FIND-0001", { action: "approve", rationale: "x" }), "VALIDATION_FAILED",

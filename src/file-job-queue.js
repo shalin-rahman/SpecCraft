@@ -5,6 +5,13 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const ISO = () => new Date().toISOString();
 
+// On Windows, creating a file that another holder has just deleted fails with EPERM (or EACCES) while the
+// delete is still pending. For an exclusive lock create that means "someone else has it": wait and retry.
+// On other platforms these codes are real permission errors.
+export function isPendingDelete(error, platform = process.platform) {
+  return platform === "win32" && (error?.code === "EPERM" || error?.code === "EACCES");
+}
+
 export async function persistAtomically(filePath, content) {
   await mkdir(dirname(filePath), { recursive: true });
   const temporary = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
@@ -59,7 +66,7 @@ export class FileJobQueue {
         await handle.writeFile(JSON.stringify({ pid: process.pid, token: lockToken }), "utf8");
       } catch (error) {
         await handle?.close().catch(() => {});
-        if (error.code !== "EEXIST") throw error;
+        if (error.code !== "EEXIST" && !isPendingDelete(error)) throw error;
         try {
           const metadata = await stat(lockPath);
           if (Date.now() - metadata.mtimeMs > this.lockStaleMs) {
@@ -99,7 +106,7 @@ export class FileJobQueue {
       await reaper.writeFile(reaperToken, "utf8");
     } catch (error) {
       await reaper?.close().catch(() => {});
-      if (error.code === "EEXIST") return false;
+      if (error.code === "EEXIST" || isPendingDelete(error)) return false;
       throw error;
     }
 

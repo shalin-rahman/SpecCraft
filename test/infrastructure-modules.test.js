@@ -55,3 +55,20 @@ test("infrastructure modules expose clear local names and compatible legacy alia
   assert.equal(ManagedAuthorizationService, LocalAuthorizationService);
   assert.equal(ManagedOutbox, FileOutbox);
 });
+
+// Spec 011 task T026: Retry-After for the HTTP 429 reply.
+test("retryAfterMs returns time left in window", async () => {
+  const { RateLimiter } = await import("../src/audit-rate-limit.js");
+  const limiter = new RateLimiter({ limit: 1, windowMs: 1000 });
+  assert.equal(limiter.allow("a", 0), true);
+  assert.equal(limiter.allow("a", 0), false);
+  assert.equal(limiter.retryAfterMs("a", 250), 750);
+});
+
+test("retryAfterMs is 0 for unknown key and after the window", async () => {
+  const { RateLimiter } = await import("../src/audit-rate-limit.js");
+  const limiter = new RateLimiter({ limit: 1, windowMs: 1000 });
+  limiter.allow("a", 0);
+  assert.equal(limiter.retryAfterMs("b", 0), 0);
+  assert.equal(limiter.retryAfterMs("a", 5000), 0);
+});

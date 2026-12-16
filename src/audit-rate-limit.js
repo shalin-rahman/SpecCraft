@@ -56,4 +56,11 @@ export class RateLimiter {
     this.buckets.set(key, { startedAt: now, count: 1 });
     return true;
   }
+
+  // Milliseconds until the key's current window ends; 0 for an unknown key or an ended window.
+  retryAfterMs(key, now = Date.now()) {
+    const bucket = this.buckets.get(key);
+    if (!bucket) return 0;
+    return Math.max(0, bucket.startedAt + this.windowMs - now);
+  }
 }

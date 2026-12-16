@@ -20,26 +20,22 @@ npm test
 Start the local API:
 
 ```powershell
-npm run platform
+node bin/speccraft.js token create --actor human:alice --kind human
+node bin/speccraft.js serve
 ```
 
-The server binds to `127.0.0.1:8787` by default. Set `PORT` to change the port. Set `PLATFORM_REPOSITORY_ROOT` to the exact repository directory the service may scan; the service accepts that directory and its descendants and rejects paths outside it. The service does not execute scanned code.
+`serve` works on the `.spec/` store found from the working directory (or `--root`) and binds to `127.0.0.1:8787` by default; use `--host` and `--port`, or `SPECCRAFT_HOST`, `SPECCRAFT_PORT` and `PORT`. `npm run platform` starts the same server with the root from `SPECCRAFT_ROOT` or the working directory. The server will not bind to a non-loopback host until an actor has a token. The service does not execute scanned code.
 
-Example, with the current repository as the only scan root:
+In a second terminal, call it with the printed token:
 
 ```powershell
-$env:PLATFORM_REPOSITORY_ROOT = (Get-Location).Path
-npm run platform
+$headers = @{ Authorization = "Bearer <token>" }
+Invoke-RestMethod http://127.0.0.1:8787/api/whoami -Headers $headers
 ```
 
-In a second terminal, scan the configured root:
+Every route except `GET /api/health` needs a token, also from loopback; `PLATFORM_TOKEN` is no longer read. The old `/api/scan`, `/api/reconstruct`, `/api/drift` and `/api/proposals` routes were removed and return 404. Paths in requests go through the same root check as the CLI, which resolves symlinks and junctions before checking containment. Request bodies are limited to 1,000,000 bytes, the default per-peer request limit is 60 per minute, and limiter storage is capped at 10,000 buckets. `PROVIDER_CONFIG` supplies provider configuration as JSON text. Keep credentials outside source control; see [the user guide](user-guide.md) and [provider specification](provider-specification.md).
 
-```powershell
-$body = @{ root = (Get-Location).Path } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8787/api/scan -Method Post -ContentType "application/json" -Body $body
-```
-
-The API supports repository scan, candidate reconstruction, file-hash drift, substring-based repository context, provider health/completion, and pending in-memory proposals. It canonicalizes configured and requested repository roots before checking containment, so an in-root symlink or junction cannot redirect a scan outside the configured tree. Protected routes accept loopback requests when `PLATFORM_TOKEN` is unset; non-loopback requests need a configured bearer token. Request bodies are limited to 1,000,000 bytes, the default per-peer request limit is 60 per minute, limiter storage is capped at 10,000 buckets, and pending proposals are capped at 1,000 per process. `PROVIDER_CONFIG` supplies provider configuration as JSON text. Keep credentials outside source control; see [the user guide](user-guide.md) and [provider specification](provider-specification.md).
+Agents connect with `node bin/speccraft.js mcp`, an MCP server on stdio; see [the user guide](user-guide.md#connect-an-agent-over-mcp).
 
 ## Verified current state
 
@@ -52,7 +48,7 @@ The current local reference implementation provides:
 - deterministic selection of the first 10,000 sorted supported source paths by default (`settings.scan.maxFiles`), an incremental scan cache for `sync`, scan-backed relative JavaScript/TypeScript import resolution, and line-qualified Python symbol IDs;
 - project trace normalization through the typed graph contract, retaining API-contract, permission, and decision collections;
 - bounded breadth-first graph traversal with per-invocation adjacency indexes;
-- low-confidence, candidate-only reconstruction per extracted symbol on `/api/reconstruct`;
+- an HTTP API (`speccraft serve`) and an MCP server on stdio (`speccraft mcp`) over the same service as the CLI (spec 011), with per-actor tokens for HTTP and agent-only MCP sessions that can propose but not approve;
 - `speccraft reverse` (spec 013): proposed `api`, `requirement`, `test-spec` and `rule` candidates from routes, exported functions, tests and `if (…) throw` guards in exported JS/TS functions, each with a captured evidence record (path, line range, content hash). Candidates stay `proposed` with confidence below 0.6 until a person reviews them. A rejected candidate stays away while the code behind it is unchanged; after those lines change it can be proposed again and names the rejected item it replaces. There is no semantic intent recovery;
 - `speccraft sync` and `speccraft verify` (spec 014): each approved requirement classed as covered, partial, missing, contradiction, stale or unverifiable, plus exported code no link or evidence mentions, written to `.spec/.cache/verification.json`. Classes come from approved links, term matching between acceptance criteria or linked rule conditions and the linked code, `contradicts` links, an `if (x === value) throw` pattern check, and evidence content hashes. This is term matching, not semantic proof. `sync` records findings and one audit record; `verify` writes only the cache and exits 10 at `--fail-on`. Every run scans the whole repository;
 - added/removed/changed file hash drift, not semantic specification drift;
@@ -61,7 +57,7 @@ The current local reference implementation provides:
 - HS256/RS256 identity verification against an explicit secret or configured HTTPS JWKS URL. The HTTP API does not use this adapter for its own authentication.
 - local identity provider setup that rejects missing issuer/audience and missing or conflicting key sources.
 - local file-backed stores with serialized mutations, exclusive unique temporary files, atomic replacement, and stale queue-lock recovery; this is not distributed coordination infrastructure.
-- a `.spec/` file store (`src/spec-store.js`, with `spec-schema.js`, `stable-json.js` and `spec-errors.js`): one byte-stable JSON file per item, link and change set, schema validation, optimistic versions under `.spec/.lock`, and a hash-chained audit log. Nothing calls it yet; the service layer, CLI and adapters arrive in specs 009–011.
+- a `.spec/` file store (`src/spec-store.js`, with `spec-schema.js`, `stable-json.js` and `spec-errors.js`): one byte-stable JSON file per item, link and change set, schema validation, optimistic versions under `.spec/.lock`, and a hash-chained audit log. The service layer (spec 009) and `src/actor-tokens.js` open it; the CLI, HTTP API and MCP server go through the service.
 - a local file-backed queue with claim-token fencing and test-owned temporary directories; this is not distributed queue infrastructure.
 - focused modules under `src/` for file persistence and queues, local identity, environment-backed secrets, in-memory adapters, and security review. `production-infrastructure.js` keeps the former imports available as a compatibility barrel.
 

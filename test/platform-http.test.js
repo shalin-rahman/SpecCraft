@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { request as httpRequest } from "node:http";
+import { createToken } from "../src/actor-tokens.js";
 import { createPlatformServer, isLoopbackAddress } from "../src/platform-http.js";
+import { copyFixture } from "./helpers/spec-fixture.js";
 
 async function listen(server) {
   await new Promise((resolve, reject) => {
@@ -14,13 +15,17 @@ async function listen(server) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function fetchStatus(url, options) {
-  const response = await fetch(url, options);
-  await response.arrayBuffer();
-  return response.status;
+const close = (server) => new Promise((resolve) => server.close(resolve));
+
+async function send(baseUrl, method, path, { token, body } = {}) {
+  const headers = {};
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const response = await fetch(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: response.status, body: await response.json() };
 }
 
-function postChunked(baseUrl, path, chunks) {
+function postChunked(baseUrl, path, chunks, token) {
   const target = new URL(baseUrl);
   return new Promise((resolve, reject) => {
     const request = httpRequest({
@@ -28,7 +33,7 @@ function postChunked(baseUrl, path, chunks) {
       port: target.port,
       path,
       method: "POST",
-      headers: { "content-type": "application/json" }
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` }
     }, (response) => {
       const parts = [];
       response.on("data", (chunk) => parts.push(chunk));
@@ -43,108 +48,63 @@ function postChunked(baseUrl, path, chunks) {
   });
 }
 
-test("HTTP scan, reconstruction, context, drift, and proposal routes expose reference behavior", async () => {
-  const root = await mkdtemp(join(tmpdir(), "speccraft-http-"));
-  const repository = join(root, "repository");
-  await mkdir(repository);
-  await writeFile(join(repository, "membership.js"), "export function closeMembership() {}\n");
-  const previousRepositoryRoot = process.env.PLATFORM_REPOSITORY_ROOT;
-  const previousToken = process.env.PLATFORM_TOKEN;
-  process.env.PLATFORM_REPOSITORY_ROOT = repository;
-  delete process.env.PLATFORM_TOKEN;
-  const server = createPlatformServer();
+async function fixtureWithToken() {
+  const fixture = await copyFixture();
+  const { token } = await createToken(fixture.dir, { actor: "human:reviewer-1", kind: "human" });
+  return { ...fixture, token };
+}
 
+test("HTTP item, context and removed routes", async () => {
+  const { dir, cleanup, token } = await fixtureWithToken();
+  const server = createPlatformServer({ root: dir, env: {} });
   try {
-    await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    const baseUrl = `http://127.0.0.1:${address.port}`;
-    const post = async (path, value) => {
-      const response = await fetch(`${baseUrl}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(value)
-      });
-      return { status: response.status, body: await response.json() };
-    };
-
-    const outOfScope = await post("/api/scan", { root: tmpdir() });
-    assert.equal(outOfScope.status, 400);
-    assert.match(outOfScope.body.error, /outside the configured repository root/);
-
-    if (process.platform === "win32") {
-      const otherDrive = repository.slice(0, 1).toUpperCase() === "C" ? "D:" : "C:";
-      const crossDrive = await post("/api/scan", { root: `${otherDrive}\\outside` });
-      assert.equal(crossDrive.status, 400);
-      assert.match(crossDrive.body.error, /outside the configured repository root/);
-    }
-
-    const scan = await post("/api/scan", { root: repository });
-    assert.equal(scan.status, 200);
-    assert.equal(scan.body.graph.nodes.some((node) => node.name === "closeMembership"), true);
-
-    const candidates = await post("/api/reconstruct", {});
-    assert.equal(candidates.body.candidates[0].reviewState, "candidate");
-    const context = await post("/api/context", { query: "closeMembership" });
-    assert.equal(context.body.nodes[0].name, "closeMembership");
-
-    const proposal = await post("/api/proposals", {
-      expectedRevision: scan.body.scan.revision,
-      operation: { type: "review" },
-      evidence: ["membership.js:1"]
-    });
-    assert.equal(proposal.status, 202);
-    assert.equal(proposal.body.status, "pending-review");
-
-    await writeFile(join(repository, "membership.js"), "export function reopenMembership() {}\n");
-    const drift = await post("/api/drift", { root: repository });
-    assert.deepEqual(drift.body.changed, ["membership.js"]);
+    const baseUrl = await listen(server);
+    const item = await send(baseUrl, "GET", "/api/items/REQ-0001", { token });
+    assert.equal(item.status, 200);
+    assert.equal(item.body.item.id, "REQ-0001");
+    const context = await send(baseUrl, "POST", "/api/context", { token, body: { target: "REQ-0001" } });
+    assert.equal(context.status, 200);
+    assert.equal(context.body.target, "REQ-0001");
+    const scan = await send(baseUrl, "POST", "/api/scan", { token, body: { root: dir } });
+    assert.equal(scan.status, 404);
+    assert.equal(scan.body.error.code, "NOT_FOUND");
   } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (previousRepositoryRoot === undefined) delete process.env.PLATFORM_REPOSITORY_ROOT;
-    else process.env.PLATFORM_REPOSITORY_ROOT = previousRepositoryRoot;
-    if (previousToken === undefined) delete process.env.PLATFORM_TOKEN;
-    else process.env.PLATFORM_TOKEN = previousToken;
-    await rm(root, { recursive: true, force: true });
+    await close(server);
+    await cleanup();
   }
 });
 
-test("HTTP API applies loopback and configured-token authentication", async () => {
-  const previousToken = process.env.PLATFORM_TOKEN;
-  delete process.env.PLATFORM_TOKEN;
-  const server = createPlatformServer({ rateLimitLimit: 20 });
+test("HTTP API requires a per-actor token", async () => {
+  const { dir, cleanup, token } = await fixtureWithToken();
+  const server = createPlatformServer({ root: dir, rateLimitLimit: 20, env: { PLATFORM_TOKEN: "configured-token-value-0001" } });
   try {
     const baseUrl = await listen(server);
     assert.equal(isLoopbackAddress("127.0.0.1"), true);
     assert.equal(isLoopbackAddress("::1"), true);
     assert.equal(isLoopbackAddress("::ffff:127.0.0.4"), true);
     assert.equal(isLoopbackAddress("192.168.1.4"), false);
-    assert.equal(await fetchStatus(`${baseUrl}/api/findings`), 200);
-
-    process.env.PLATFORM_TOKEN = "configured-token";
-    assert.equal(await fetchStatus(`${baseUrl}/api/findings`, { headers: { authorization: "Bearer wrong-token" } }), 401);
-    assert.equal(await fetchStatus(`${baseUrl}/api/findings`, { headers: { authorization: "Bearer configured-token" } }), 200);
+    const anonymous = await send(baseUrl, "GET", "/api/project");
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.body.error.code, "AUTH_REQUIRED");
+    assert.equal((await send(baseUrl, "GET", "/api/project", { token: "configured-token-value-0001" })).status, 401);
+    assert.equal((await send(baseUrl, "GET", "/api/project", { token })).status, 200);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (previousToken === undefined) delete process.env.PLATFORM_TOKEN;
-    else process.env.PLATFORM_TOKEN = previousToken;
+    await close(server);
+    await cleanup();
   }
 });
 
 test("rejects a repository junction whose canonical target escapes the configured root", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "speccraft-http-junction-"));
-  const allowed = join(root, "allowed");
-  const outside = join(root, "outside");
-  const link = join(allowed, "linked-repository");
-  await mkdir(allowed);
+  const { dir, cleanup, token } = await fixtureWithToken();
+  const outside = `${dir}-outside`;
+  const link = join(dir, "linked-repository");
   await mkdir(outside);
-  await writeFile(join(outside, "private.js"), "export const privateValue = 'outside';\n");
+  await writeFile(join(outside, "x.js"), "export const privateValue = 'outside';\n");
   try {
     await symlink(outside, link, "junction");
   } catch (error) {
-    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+    await cleanup();
     if (["EPERM", "EACCES", "ENOTSUP", "EINVAL"].includes(error.code)) {
       t.skip(`Junction creation is unavailable: ${error.code}`);
       return;
@@ -152,82 +112,42 @@ test("rejects a repository junction whose canonical target escapes the configure
     throw error;
   }
 
-  const previousRepositoryRoot = process.env.PLATFORM_REPOSITORY_ROOT;
-  process.env.PLATFORM_REPOSITORY_ROOT = allowed;
-  const server = createPlatformServer();
+  const server = createPlatformServer({ root: dir, env: {} });
   try {
     const baseUrl = await listen(server);
-    const response = await fetch(`${baseUrl}/api/scan`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ root: link })
-    });
-    const result = await response.json();
-    assert.equal(response.status, 400);
-    assert.match(result.error, /outside the configured repository root/);
+    const result = await send(baseUrl, "POST", "/api/impact", { token, body: { paths: ["linked-repository/x.js"] } });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error.code, "PATH_OUTSIDE_ROOT");
   } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (previousRepositoryRoot === undefined) delete process.env.PLATFORM_REPOSITORY_ROOT;
-    else process.env.PLATFORM_REPOSITORY_ROOT = previousRepositoryRoot;
-    await rm(root, { recursive: true, force: true });
+    await close(server);
+    await rm(link, { recursive: true, force: true }).catch(() => {});
+    await rm(outside, { recursive: true, force: true });
+    await cleanup();
   }
 });
 
-test("HTTP API bounds chunked bodies, caller-controlled rate keys, and proposal state", async () => {
-  const root = await mkdtemp(join(tmpdir(), "speccraft-http-limits-"));
-  const repository = join(root, "repository");
-  await mkdir(repository);
-  await writeFile(join(repository, "entry.js"), "export const ready = true;\n");
-  const previousRepositoryRoot = process.env.PLATFORM_REPOSITORY_ROOT;
-  const previousToken = process.env.PLATFORM_TOKEN;
-  process.env.PLATFORM_REPOSITORY_ROOT = repository;
-  delete process.env.PLATFORM_TOKEN;
-  const server = createPlatformServer({ maxBodyBytes: 8, maxProposals: 1, rateLimitLimit: 100 });
-
+test("HTTP API bounds chunked bodies and caller-controlled rate keys", async () => {
+  const { dir, cleanup, token } = await fixtureWithToken();
+  const server = createPlatformServer({ root: dir, env: {}, maxBodyBytes: 8, maxProposals: 1, rateLimitLimit: 100 });
   try {
     const baseUrl = await listen(server);
-    const oversized = await postChunked(baseUrl, "/api/scan", ["{\"root\"", ":\"", "repository\"}"]);
+    const oversized = await postChunked(baseUrl, "/api/items", ["{\"type\"", ":\"", "requirement\"}"], token);
     assert.equal(oversized.status, 413);
-    assert.match(oversized.body.error, /too large/i);
+    assert.equal(oversized.body.error.code, "PAYLOAD_TOO_LARGE");
 
-    const normalServer = createPlatformServer({ rateLimitLimit: 2 });
+    // The rate key is the socket address, so changing the token does not buy more requests.
+    const limited = createPlatformServer({ root: dir, env: {}, rateLimitLimit: 2 });
     try {
-      const normalUrl = await listen(normalServer);
-      assert.equal(await fetchStatus(`${normalUrl}/api/findings`, { headers: { authorization: "Bearer caller-choice-1" } }), 200);
-      assert.equal(await fetchStatus(`${normalUrl}/api/findings`, { headers: { authorization: "Bearer caller-choice-2" } }), 200);
-      assert.equal(await fetchStatus(`${normalUrl}/api/findings`, { headers: { authorization: "Bearer caller-choice-3" } }), 429);
+      const limitedUrl = await listen(limited);
+      const statusWith = async (value) => (await send(limitedUrl, "POST", "/api/items", { token: value, body: {} })).status;
+      assert.equal(await statusWith("caller-choice-token-00001"), 401);
+      assert.equal(await statusWith("caller-choice-token-00002"), 401);
+      assert.equal(await statusWith("caller-choice-token-00003"), 429);
     } finally {
-      await new Promise((resolve) => normalServer.close(resolve));
-    }
-
-    const proposalServer = createPlatformServer({ maxProposals: 1, rateLimitLimit: 100 });
-    try {
-      const proposalUrl = await listen(proposalServer);
-      const post = async (path, value) => {
-        const response = await fetch(`${proposalUrl}${path}`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(value)
-        });
-        return { status: response.status, body: await response.json() };
-      };
-      const scan = await post("/api/scan", { root: repository });
-      assert.equal(scan.status, 200);
-      const payload = { expectedRevision: scan.body.scan.revision, operation: { type: "review" }, evidence: ["entry.js:1"] };
-      assert.equal((await post("/api/proposals", payload)).status, 202);
-      const overflow = await post("/api/proposals", payload);
-      assert.equal(overflow.status, 503);
-      const findings = await fetch(`${proposalUrl}/api/findings`);
-      assert.equal((await findings.json()).proposals.length, 1);
-    } finally {
-      await new Promise((resolve) => proposalServer.close(resolve));
+      await close(limited);
     }
   } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (previousRepositoryRoot === undefined) delete process.env.PLATFORM_REPOSITORY_ROOT;
-    else process.env.PLATFORM_REPOSITORY_ROOT = previousRepositoryRoot;
-    if (previousToken === undefined) delete process.env.PLATFORM_TOKEN;
-    else process.env.PLATFORM_TOKEN = previousToken;
-    await rm(root, { recursive: true, force: true });
+    await close(server);
+    await cleanup();
   }
 });

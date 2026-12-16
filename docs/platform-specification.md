@@ -60,7 +60,7 @@ The adapter receives a scoped project identifier and returns the same JSON contr
 
 ### Remote collaboration
 
-The local HTTP service checks a submitted proposal's expected revision and stores up to 1,000 pending proposals in memory for the server lifetime; it does not yet persist review decisions or authenticate an individual reviewer identity. Production deployment still requires identity integration, durable database and audit retention, and shared rate limiting.
+The local HTTP API and MCP server write through the `.spec/` store, so reviews, approvals and change sets persist in the repository and each change has an audit record. HTTP callers are identified by per-actor tokens; MCP callers are agents named by `SPECCRAFT_AGENT_ID` or their client name. Production deployment still requires identity integration, project authorization, durable shared storage and audit retention, and shared rate limiting.
 
 ### Security
 
@@ -71,12 +71,13 @@ The local reference service applies:
 - file size and file count limits
 - ignored secret and dependency paths
 - no shell execution during scanning
-- proposal revision checks
-- loopback-only access when `PLATFORM_TOKEN` is unset; otherwise bearer-token authentication using a timing-safe comparison
-- streaming request-body limit of 1,000,000 bytes
-- per-process rate limiting keyed by the peer address, with a 10,000-bucket cap
-- a 1,000-proposal cap that preserves proposals already accepted
-- structured error responses without source-content leakage
+- optimistic versions (`expectedVersion`, change set `baseVersion`) and idempotency keys on changes
+- per-actor bearer tokens for every `/api/` route except health, from loopback too, checked against SHA-256 hashes in `.spec/agents.json` with a timing-safe comparison and re-read on every request; `X-SpecCraft-Actor` is ignored
+- a refusal to bind to a non-loopback host while no actor has a token
+- streaming request-body limit of 1,000,000 bytes, and a 1,000,000-byte line limit on MCP messages
+- per-process rate limiting keyed by the peer address, with a 10,000-bucket cap and a `Retry-After` header on 429
+- static UI files confined to `web/review/` and served with `content-security-policy: default-src 'self'`
+- structured error responses without source-content leakage; unexpected errors return `Internal error` and log the stack to stderr only
 
 `HmacIdentityVerifier` verifies HS256 tokens against an explicit shared secret. `LocalIdentityProvider` can also verify RS256 tokens against a configured HTTPS JWKS endpoint. Both remain local reference adapters; the HTTP API does not use them for authentication. The `ManagedIdentityService` and `ManagedIdentityProvider` exports are compatibility aliases. Production security still needs provider discovery and integration, project authorization, encryption, secret rotation, network controls, dependency scanning, and a threat-model review.
 
@@ -84,23 +85,25 @@ The local reference service applies:
 
 `src/spec-service.js` is the one entry point for reading and changing the `.spec/` store ([spec 009](../specs/009-item-lifecycle/spec.md), [contract](../specs/009-item-lifecycle/contracts/service.md)). `createSpecService({ root, clock, actor })` binds one actor per instance. The service enforces the item lifecycle (`draft → proposed → approved → deprecated`, `proposed → rejected → draft`), keeps approve, reject, deprecate and change set apply for human actors, refuses self-review by agents, and reads agent permissions from `.spec/agents.json` on every call. Edits to approved items open a change set instead of changing the item. Every mutation runs under the store lock, appends one hash-chained audit record, and accepts `dryRun` and `idempotencyKey`. Code evidence is read through a root-confined path check, hashed after CRLF → LF, and stored with a redacted excerpt of at most 500 characters.
 
-The `speccraft` CLI (`bin/speccraft.js`, `src/cli.js`, [spec 010](../specs/010-cli/contracts/cli-commands.md)) calls it for the store, item, link, change set, clarification, evidence, audit and doctor commands; `src/actor-tokens.js` keeps HTTP token hashes in `.spec/agents.json`. The MCP and HTTP adapters (spec 011) do not call it yet, and the existing `/api/*` routes below do not use it. Methods for review, reverse engineering, sync, impact, context and Spec Kit are stubs that fail with `INTERNAL` and name their owner spec. Change set apply is not a multi-file transaction; `doctor()` reports a partially applied change set.
+The `speccraft` CLI (`bin/speccraft.js`, `src/cli.js`, [spec 010](../specs/010-cli/contracts/cli-commands.md)) calls it for the store, item, link, change set, clarification, evidence, audit and doctor commands; `src/actor-tokens.js` keeps HTTP token hashes in `.spec/agents.json`. The MCP server (`src/mcp-server.js`, `src/mcp-tools.js`) and the HTTP API (`src/http-server.js`, `src/http-routes.js`) from [spec 011](../specs/011-mcp-http-adapters/spec.md) also call only this service; they parse input, pick the actor and map results and errors. The Spec Kit methods (spec 017) are stubs that fail with `INTERNAL` and name their owner spec. Change set apply is not a multi-file transaction; `doctor()` reports a partially applied change set.
 
 ## API contracts
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Service health |
-| `POST` | `/api/scan` | Scan and extract a repository |
-| `POST` | `/api/reconstruct` | Produce candidate knowledge |
-| `POST` | `/api/drift` | Compare stored and current snapshots |
-| `POST` | `/api/context` | Compile task context |
-| `POST` | `/api/proposals` | Submit a revisioned proposal |
-| `GET` | `/api/findings` | Read the latest scan revision and pending proposals |
-| `GET` | `/api/providers/health` | List configured provider metadata |
-| `POST` | `/api/providers/complete` | Send a prompt through the configured provider chain |
+The HTTP routes and the MCP tools are defined in [http-routes.md](../specs/011-mcp-http-adapters/contracts/http-routes.md) and [mcp-tools.md](../specs/011-mcp-http-adapters/contracts/mcp-tools.md); changes made during implementation are listed in the spec 011 [tasks](../specs/011-mcp-http-adapters/tasks.md). In summary:
 
-Except for `GET /api/health`, routes allow loopback callers when `PLATFORM_TOKEN` is unset. A configured token is required from non-loopback callers and must also match on loopback. `/api/scan` and `/api/drift` accept a repository root within `PLATFORM_REPOSITORY_ROOT`; when that variable is unset, the service process directory is the allowed root. Request bodies over 1,000,000 bytes return 413, exhausted request windows return 429, and proposal capacity returns 503. Provider health reports an empty list when no provider configuration is loaded. Proposals are held in memory for the lifetime of the process, up to 1,000 records.
+| Area | Routes |
+| --- | --- |
+| System | `GET /api/health` (no token), `GET /api/whoami`, `GET /api/project`, `POST /api/init`, `GET /api/doctor`, `GET /api/audit`, `GET /api/providers/health`, `POST /api/providers/complete` |
+| Items | `GET /api/search`, `GET`/`POST /api/items`, `GET`/`PATCH /api/items/:id`, `POST /api/items/:id/transition`, `POST /api/items/:id/reviews` |
+| Links and analysis | `GET`/`POST /api/links`, `DELETE /api/links/:id`, `GET /api/trace/:id`, `GET /api/impact/:id`, `POST /api/impact`, `POST /api/context` |
+| Review and code | `POST /api/review`, `GET /api/findings`, `POST /api/findings/:id/resolve`, `POST /api/reverse`, `POST /api/sync`, `POST /api/verify` |
+| Change sets and evidence | `GET`/`POST /api/changesets`, `GET /api/changesets/:id`, `POST /api/changesets/:id/reviews`, `POST /api/changesets/:id/apply`, `POST /api/clarifications`, `POST /api/clarifications/:id/answer`, `POST /api/evidence` |
+| Spec Kit (spec 017, stubs) | `POST /api/export/speckit`, `POST /api/import/speckit`, `POST /api/agents/generate` |
+| UI | `GET /` redirects to `/ui/`; `/ui/` serves `web/review/` (spec 018) |
+
+Changes return `{ result, writes, auditRecord }` and accept `?dryRun=true` and an `Idempotency-Key` header. Errors return `{ "error": { "code", "message", "details" } }` with the status from the product scope error table. A known path with the wrong method returns 404 with `details.allowed`. `POST /api/scan`, `/api/reconstruct`, `/api/drift` and `/api/proposals` were removed (decision D-15) and return 404. `PLATFORM_TOKEN` is no longer read. Provider health reports an empty list when no provider configuration is loaded; provider completion without one returns 503 `PROVIDER_UNAVAILABLE`.
+
+The MCP server speaks JSON-RPC 2.0 over newline-delimited stdio, protocol version `2025-06-18`, with 19 tools: 10 reads and 9 proposals. No tool approves an item or applies a change set.
 
 ## Non-goals
 
