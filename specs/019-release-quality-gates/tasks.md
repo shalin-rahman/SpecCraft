@@ -18,7 +18,7 @@
   - `bin/speccraft.js --version prints the version and exits 0`
   - `package.json engines node is >=22`
   - `node version check rejects 21.9.0 and accepts 22.0.0` (export `checkNodeVersion(version)` from `bin/speccraft.js` or a helper)
-- [ ] T006 [US1] Create `scripts/run-tests.js` per the contract. Test `run-tests lists only test/*.test.js files` by exporting `listTestFiles(dir)` and calling it on a temp folder that contains `a.test.js`, `fixtures/b.js` and `helper.js`.
+- [x] T006 [US1] Create `scripts/run-tests.js` per the contract. Test `run-tests lists only test/*.test.js files` by exporting `listTestFiles(dir)` and calling it on a temp folder that contains `a.test.js`, `fixtures/b.js` and `helper.js`.
 - [ ] T007 [P] [US1] Create `CHANGELOG.md` with an `Unreleased` section listing specs 008 to 019 by name.
 
 ## Phase 2: CI (US2)
@@ -30,7 +30,7 @@
 
 ## Phase 3: Performance benchmarks (US2)
 
-- [ ] T012 [US2] Create `benchmarks/generate-fixture.js` per [data-model.md](data-model.md). Tests in `test/benchmark-fixture.test.js` (use `files: 40`):
+- [x] T012 [US2] Create `benchmarks/generate-fixture.js` per [data-model.md](data-model.md). Tests in `test/benchmark-fixture.test.js` (use `files: 40`):
   - `same seed gives identical file contents`
   - `different seed gives different contents`
   - `file mix is 70 20 10 within one file`
@@ -63,7 +63,7 @@
 
 - [ ] T019 [P] [US4] Update `README.md` with `npx speccraft init`, `reverse`, `serve`, `mcp`.
 - [ ] T020 [P] [US4] Copy [contracts/release-checklist.md](contracts/release-checklist.md) into `docs/releasing.md` and fix its relative links.
-- [ ] T021 Update `.gitignore` per plan.md.
+- [x] T021 Update `.gitignore` per plan.md.
 
 ## Phase 6: Converge
 

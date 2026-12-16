@@ -8,7 +8,7 @@
     "speccraft": "bin/speccraft.js"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node scripts/run-tests.js",
     "test:unit": "node --test test/**/*.test.js",
     "platform": "node src/server.js",
     "progress": "node scripts/progress-tracker.js"

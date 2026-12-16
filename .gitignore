@@ -11,3 +11,8 @@ config/providers.local.json
 *.log
 .DS_Store
 Thumbs.db
+
+benchmarks/.generated/
+benchmarks/results/*.json
+!benchmarks/results/baseline-*.json
+*.tgz

@@ -82,7 +82,7 @@ A case may set its own `"fixture"`, which overrides the set's. Sets that need tw
 | `req-to-impl.json` | 4 requirement → code | `<REQ-ID>->code:<path>#<symbol>` | 15 | report only |
 | `req-to-test.json` | 5 requirement → test | `<REQ-ID>->code:<test file path>` | 15 | report only |
 | `change-impact.json` | 6 change impact | `<rootId>=><affectedId>` | 20 (both input forms, two fixtures; spec 016 tasks T013) | impact recall and precision (D-26) |
-| `brownfield.json` | 7 brownfield reconstruction | `<type>\|<evidence path>#<symbol>` | 30 | candidate precision and recall |
+| `brownfield.json` | 7 brownfield reconstruction | `<type>\|<evidence path>#<symbol>`; guards: `rule\|<path>#<symbol> if <condition>` | 30, including guard rules | candidate precision and recall |
 | `context-relevance.json` | §8 context target | `<target>=><id>` (item ID or `code:` ref) with `expected.mustInclude` and `expected.irrelevant` | 20 (two fixtures; spec 015 tasks T011) | context relevance and false inclusion |
 
 `<category>` values are the finding categories in spec 012 data model §3: `ambiguity`, `incompleteness` (for `ambiguity.json` and `incompleteness.json`) and `contradiction`. `<itemId>` is the finding target: a stored item ID or a `doc:` ref. The scorer builds one key per (target, category) pair from open findings, so two vague terms on one target count once.
@@ -100,6 +100,8 @@ For each set, run each case through `benchmarks/adapters.js`, collect the produc
 | Impact precision | change-impact TP / (TP + FP) | ≥ 0.70 |
 | Context relevance | included ∩ mustInclude / mustInclude, summed over cases | ≥ 0.80 |
 | False inclusion | included ∩ irrelevant / included, summed over cases | ≤ 0.15 |
+
+A guard key (spec 013 amendment A1) adds the condition because one function can hold several guards. `<condition>` is the text `reverse` produces: secrets redacted, whitespace collapsed, trimmed (013 data model §4.5). `brownfield.json` must label every guard in its fixtures that should become a `rule`; an unlabelled guard candidate counts as a false positive.
 
 Items in neither `mustInclude` nor `irrelevant` are neutral and count only in the false inclusion denominator.
 

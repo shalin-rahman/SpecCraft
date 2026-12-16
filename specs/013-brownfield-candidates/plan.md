@@ -51,10 +51,10 @@ Decisions marked "owner" were made by the project owner; "open" are choices made
 11. **Open**: `reconstructCandidates` and `/api/reconstruct` stay until spec 011 removes them. This spec does not change them.
 12. **Open**: MCP does not expose `reverse` (011 MCP contract line 88, the list of tools kept off MCP). The CLI and `POST /api/reverse` do. The HTTP body now takes `kinds` too (011 HTTP contract updated 2026-11-27).
 13. **Owner, 2026-12-16**: evidence that `reverse` captures keeps the 009 contract §8 behaviour. Its source, status and author come from the actor who runs the command, so a human run gives `source: human`, `status: approved` evidence. Spec review (012) does the same. Only the candidate items and links are attributed to the system actor `speccraft` (decision 5).
-14. **Open (A1)**: rule candidates get confidence 0.3 in JS/TS, the lowest value, because a guard shows what the code rejects, not why. Python guards are not detected.
-15. **Open (A1)**: only guards inside exported functions and methods count, matching requirement candidates.
-16. **Open (A1)**: a guard is `covered` by a human-written rule linked to its function directly, or through a requirement that is `implemented-in` the function and `governed-by`/`constrained-by` the rule (data model §6, rule 4). One such rule covers every guard in that function.
-17. **Open (A1)**: "code changed" (decision 7) compares the hash of the fact's own lines with the rejected candidate's evidence `contentHash`, not a whole-file hash. Moving code within the file keeps the rejection; editing those lines, whitespace included, ends it.
+14. **Owner, 2026-12-16 (A1)**: rule candidates get confidence 0.3 in JS/TS, the lowest value, because a guard shows what the code rejects, not why. Python guards are not detected.
+15. **Owner, 2026-12-16 (A1)**: only guards inside exported functions and methods count, matching requirement candidates.
+16. **Owner, 2026-12-16 (A1)**: a guard is `covered` by a human-written rule linked to its function directly, or through a requirement that is `implemented-in` the function and `governed-by`/`constrained-by` the rule (data model §6, rule 4). One such rule covers every guard in that function.
+17. **Owner, 2026-12-16 (A1)**: "code changed" (decision 7) compares the hash of the fact's own lines with the rejected candidate's evidence `contentHash`, not a whole-file hash. Moving code within the file keeps the rejection; editing those lines, whitespace included, ends it.
 
 ## Module contracts
 

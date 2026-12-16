@@ -28,7 +28,7 @@
 - [x] No item schema change; specs 008 and 010 stay as written.
 - [x] No new npm dependency.
 - [x] Open choices recorded in plan "Decisions" 3–12.
-- [ ] SC-004 timing (T011) waits for the spec 019 1k generated fixture. Still open 2026-12-16.
+- [ ] SC-004 timing (T011) waits for the spec 019 1k generated fixture. Still open 2026-12-16. A provisional run on a throwaway approximation of that fixture (1,000 source files plus tests, no seeded requirements; Windows 10 dev machine, not the CI runner) on 2026-12-16 gave 3,300 candidates: dry run 9.3 s, first run 33.9 s, second run 3.5 s. The first run misses the 10 s limit on that machine. With the real 019 T012 fixture (seed 42), same machine and date: 3,175 candidates, dry run 35.3 s, first run 62.4 s, second run 3.8 s.
 - [x] Owner signed off plan decisions 3, 4, 5 and 7 on 2026-12-16, changing 3 (add guard → `rule`) and 7 (a rejection ends when the code changes). These became amendment A1.
 
 ## Amendment A1 (2026-12-16)
@@ -38,7 +38,7 @@
 - [x] FR-012 maps to T014, T016 and T018 "guard candidates"; FR-013 to T017 and T018 "rejected comes back after edit" and "rejection survives a move"; FR-014 to T016 "secret in condition" and T018 "guard secret never stored"; SC-005 to T018.
 - [x] No item field is added (decision 6 holds): §6.1 reuses the rejected candidate's evidence `contentHash`, and one helper (`lineRangeHash`) computes it for both the provider and `captureEvidence`.
 - [x] Every consumer of `kinds` or the result is named: the service validation, CLI `--kinds` (passes the list through unchanged), `src/cli-format.js`, `test/helpers/reverse-fixture.js`, the 010 and 011 contracts, and two docs (T018, T019).
-- [ ] Owner confirms plan decisions 14–17 (rule confidence 0.3, exported functions only, covered rule for guards, line-range hash). Implemented as written on the owner's approval, 2026-12-16.
+- [x] Owner confirms plan decisions 14–17 (rule confidence 0.3, exported functions only, covered rule for guards, line-range hash). Implemented as written, then confirmed by the owner on 2026-12-16.
 - [x] T014–T020 implemented and `npm test` passes (542 tests, 2026-12-16).
 - [x] Data model §6 rule 4 for functions ignores rejected candidates and reverse-engineered rules, found during implementation; test "reverse rule candidates do not cover a function".
 - [ ] Spec 019's labelled set labels guards with the `rule|<path>#<symbol> if <condition>` key before SC-002 is reported.
