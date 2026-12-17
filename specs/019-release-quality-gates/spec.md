@@ -67,7 +67,7 @@ A maintainer follows `docs/releasing.md`, updates `CHANGELOG.md`, tags `v0.x.y`,
 - Node 21 or older: `bin/speccraft.js` prints `SpecCraft needs Node.js 22 or later. You have <version>.` and exits 1.
 - Coverage on Node older than 22.8: `npm run test:coverage` prints `Coverage gate needs Node.js 22.8 or later.` and exits 2. CI runs coverage on Node 22 only.
 - Benchmark machine is slower than CI: results always record OS, CPU model, core count, Node version and total memory, so numbers are compared on like hardware.
-- `benchmarks/.generated/` is missing: `bench` generates it first. It is gitignored.
+- The fixture folder is missing: `bench` generates it first, in `<os temp>/speccraft-bench/<scale>/` (outside the working tree since 2026-12-17, spec 021). `benchmarks/.generated/`, the generator's own default, is gitignored.
 - Default `node --test` discovery matches JS files under any `test/` folder, including `test/fixtures/`, and would run fixture code. `npm test` therefore lists `test/*.test.js` explicitly.
 
 ## Requirements

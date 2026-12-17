@@ -23,6 +23,7 @@
 ## Phase 3: Converge
 
 - [x] T005 `npm test` passes; `npm run bench -- --scale 10000` reports `mcpP95Ms` below 500. Record the numbers in spec 019 tasks.md T014.
+  - 2026-12-17: `npm test` 822/822. 10k bench `mcpP95Ms` 43.8 (was 1,768.6 before this spec and the search snippet fix). The same run reported `readP95Ms` 1,221.1 and `contextMs` 4,369, against 469.8 and 1,783 in the previous run. Neither path uses snapshots, and re-timing them right after the run gave the earlier figures (`listItems` ~360 ms, `buildContext` ~1.5 s). The likely cause is other load on the machine during the run; rerun the bench on an idle machine before recording a baseline.
 
 ## Analysis (before implementing, 2026-12-17)
 

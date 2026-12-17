@@ -38,6 +38,7 @@ const IDEMPOTENCY_LIMIT = 1000;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,200}$/;
 const HISTORY_LIMIT = 50;
 const WRITE_CONCURRENCY = 16;
+const PRELOAD_CONCURRENCY = 32;
 const EXCERPT_LIMIT = 500;
 const SNIPPET_LIMIT = 160;
 const STALE_LOCK_MS = 10 * 60 * 1000;
@@ -551,6 +552,17 @@ export function createSpecService({
     await requireRead();
     checkLimit(limit, "limit", 500);
     if (cursor !== undefined && cursor !== null && !parseId(cursor)) throw invalid("cursor", "pattern", "must be an ID from nextCursor");
+    // Without a content filter the page follows from the IDs, which are the file names: read only the page's
+    // records (specs/022-paged-item-listing). A corrupt record off the page is not reported by this call.
+    if (status === undefined && source === undefined && tag === undefined) {
+      const ids = (await store.listItemIds({ type }))
+        .sort(compareIds)
+        .filter((id) => !cursor || compareIds(id, cursor) > 0);
+      const pageIds = ids.slice(0, limit);
+      // A file removed since the directory read (a checkout during the call) is left out.
+      const items = (await Promise.all(pageIds.map((id) => findItem(id)))).filter(Boolean);
+      return { items, nextCursor: ids.length > limit ? pageIds.at(-1) : null };
+    }
     const statuses = status === undefined ? null : Array.isArray(status) ? status : [status];
     const items = (await store.listItems({ type, source, tag }, { shared: true }))
       .filter((item) => !statuses || statuses.includes(item.status))
@@ -1637,15 +1649,58 @@ export function createSpecService({
       }
       return loaded.get(path);
     };
-    return { facts, readText, scanCache: inc.toCache(), drift: inc.drift, hadCache: inc.hadCache, settings, cache };
+    // Reads reused files ahead of readText, several at a time, into the same map: the comparison reads each
+    // linked file once, one at a time otherwise (spec 021). A path readText would not serve is skipped.
+    const preload = async (paths) => {
+      const pending = [...paths].filter((path) => typeof scanned.get(path)?.content !== "string" && !loaded.has(path));
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(PRELOAD_CONCURRENCY, pending.length) }, async () => {
+        while (next < pending.length) {
+          const path = pending[next];
+          next += 1;
+          const text = await readFile(join(root, ...path.split("/")), "utf8").catch(() => null);
+          if (!loaded.has(path)) loaded.set(path, text);
+        }
+      }));
+    };
+    return { facts, readText, preload, scanCache: inc.toCache(), drift: inc.drift, hadCache: inc.hadCache, settings, cache };
   }
 
+  // Files the comparison may read: the code ends of live links and the locators of evidence those links cite.
+  // A superset is fine: preloading only moves reads earlier.
+  function comparedSourcePaths(items, links, codeGraph) {
+    const nodes = new Map((codeGraph?.nodes ?? []).map((node) => [node.id, node]));
+    const evidence = new Set();
+    const paths = new Set();
+    for (const link of links) {
+      if (link.status === "rejected") continue;
+      for (const end of [link.from, link.to]) {
+        if (typeof end !== "string" || !end.startsWith(CODE_PREFIX)) continue;
+        const node = nodes.get(end.slice(CODE_PREFIX.length));
+        const path = node?.type === "file" ? node.id : node?.file;
+        if (typeof path === "string") paths.add(path);
+      }
+      for (const id of link.evidence ?? []) evidence.add(id);
+    }
+    for (const item of items) {
+      if (evidence.has(item.id) && typeof item.locator?.path === "string") paths.add(item.locator.path);
+    }
+    return paths;
+  }
+
+  // Lists the store once and returns that listing with the report, so sync can build its drafts and findings
+  // from it instead of reading every record again (spec 021). The revision uses the listing's stats: it
+  // describes the records compared, without a second stat per file.
   async function compareNow(generatedAt, project, scope = {}) {
     const code = await codeFacts(project, scope);
+    const stats = new Map();
+    const items = await store.listItems({}, { stats });
+    const links = await store.listLinks({}, { stats });
+    if (code.preload) await code.preload(comparedSourcePaths(items, links, code.facts.codeGraph));
     const report = await compareSpecToCode({
-      items: await store.listItems(), links: await store.listLinks(), scan: code.facts.scan, codeGraph: code.facts.codeGraph,
+      items, links, scan: code.facts.scan, codeGraph: code.facts.codeGraph,
       symbols: code.facts.symbols, routes: code.facts.routes, readText: code.readText,
-      storeRevision: await store.revision()
+      storeRevision: await store.revision({ stats })
     });
     if (report.scan?.truncated) {
       const maxFiles = code.settings?.maxFiles ?? null;
@@ -1654,7 +1709,7 @@ export function createSpecService({
         message: `Scan stopped at ${maxFiles ?? "the file cap"} files; raise settings.scan.maxFiles in .spec/project.json to scan the rest`
       });
     }
-    return { report: { generatedAt, ...report }, scanCache: code.scanCache };
+    return { report: { generatedAt, ...report }, scanCache: code.scanCache, items, links };
   }
 
   async function checkSyncInput(body) {
@@ -1744,16 +1799,16 @@ export function createSpecService({
       scope = await checkSyncInput(isObject(body) ? request : body);
       await requireAgent("propose");
     }, async (ctx) => {
-      const { report, scanCache } = await compareNow(ctx.now, ctx.project, scope);
+      const { report, scanCache, items, links } = await compareNow(ctx.now, ctx.project, scope);
       const files = [];
       const cache = [];
       let created = [];
       let updated = [];
       if (typeof findingsWriter === "function") {
-        const items = await store.listItems();
-        const links = await store.listLinks();
         const drafts = syncDrafts(report, new Map(items.map((item) => [item.id, item])), new Map(links.map((link) => [link.id, link])));
-        const recorded = await findingsWriter(ctx, drafts, { scope: { detectors: [...SYNC_DETECTORS], targets: null }, run: "sync" });
+        // listItems() returns each type folder in compareIds order, so this matches listItems({ type: "finding" }).
+        const stored = items.filter((item) => item.type === "finding");
+        const recorded = await findingsWriter(ctx, drafts, { scope: { detectors: [...SYNC_DETECTORS], targets: null }, run: "sync", stored });
         files.push(...recorded.files);
         cache.push({ name: FINDINGS_INDEX, value: recorded.index });
         created = recorded.findings.filter((entry) => entry.change === "created").map((entry) => entry.item.id);

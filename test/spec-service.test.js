@@ -4,7 +4,9 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, unlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { compareIds } from "../src/spec-schema.js";
 import { createSpecService } from "../src/spec-service.js";
+import { createSpecStore, recordCacheStats } from "../src/spec-store.js";
 import { stableStringify } from "../src/stable-json.js";
 import {
   AGENT_A, AGENT_B, FIXED_CLOCK, FIXED_TIME, HUMAN, auditCount, copyFixture, snapshotSpec, writeAgents
@@ -696,5 +698,73 @@ describe("finding guard (spec 012 T012)", () => {
     const { human } = await setup();
     await rejectsWith(human.transition("FIND-0001", { action: "approve", rationale: "x" }), "VALIDATION_FAILED",
       (error) => assert.equal(field(error).path, "id"));
+  });
+});
+
+// specs/022-paged-item-listing: unfiltered lists page by file name and read only the page's records.
+describe("name-based paging", () => {
+  const ordered = async (dir) => {
+    const records = await createSpecStore({ root: dir }).listItems();
+    return records.sort((a, b) => compareIds(a.id, b.id));
+  };
+
+  test("listItemIds returns IDs without reading records", async () => {
+    const { dir } = await setup();
+    const store = createSpecStore({ root: dir });
+    const before = recordCacheStats();
+    const ids = await store.listItemIds();
+    const after = recordCacheStats();
+    assert.equal(after.hits + after.misses, before.hits + before.misses);
+    assert.deepEqual([...ids].sort(compareIds), (await ordered(dir)).map((item) => item.id));
+    assert.deepEqual(await store.listItemIds({ type: "decision" }), []);
+    await rejectsWith(store.listItemIds({ type: "mystery" }), "VALIDATION_FAILED");
+  });
+
+  test("listItemIds rejects a bad file name and a wrong type folder", async () => {
+    const { dir } = await setup();
+    const store = createSpecStore({ root: dir });
+    const folder = join(dir, ".spec", "items", "requirement");
+    await writeFile(join(folder, "not-an-id.json"), "{}");
+    await rejectsWith(store.listItemIds(), "STORE_CORRUPT", (error) => assert.equal(error.details.reason, "invalid file name"));
+    await rm(join(folder, "not-an-id.json"));
+    await writeFile(join(folder, "RULE-0099.json"), "{}");
+    await rejectsWith(store.listItemIds(), "STORE_CORRUPT", (error) => assert.equal(error.details.reason, "type folder mismatch"));
+  });
+
+  test("unfiltered pages equal filtered-path pages", async () => {
+    const { dir, human } = await setup();
+    const all = await ordered(dir);
+    assert.ok(all.length > 3);
+    for (const type of [undefined, "requirement"]) {
+      const expected = all.filter((item) => !type || item.type === type);
+      const seen = [];
+      let cursor;
+      do {
+        const page = await human.listItems({ type, limit: 2, cursor });
+        seen.push(...page.items);
+        cursor = page.nextCursor;
+        assert.equal(cursor, seen.length < expected.length ? seen.at(-1).id : null);
+      } while (cursor);
+      assert.deepEqual(seen, expected);
+    }
+  });
+
+  test("unfiltered page reads only its records", async () => {
+    const { human } = await setup();
+    const before = recordCacheStats();
+    const page = await human.listItems({ limit: 2 });
+    const after = recordCacheStats();
+    assert.equal(page.items.length, 2);
+    assert.equal(after.hits + after.misses - before.hits - before.misses, 2);
+  });
+
+  test("corrupt record on the page fails, off the page does not", async () => {
+    const { dir, human } = await setup();
+    const last = (await ordered(dir)).at(-1);
+    await writeFile(join(dir, ".spec", "items", last.type, `${last.id}.json`), "{ not json");
+    assert.equal((await human.listItems({ limit: 1 })).items.length, 1);
+    await rejectsWith(human.listItems({ limit: 500 }), "STORE_CORRUPT");
+    // A content filter reads every record, as before.
+    await rejectsWith(human.listItems({ status: "approved", limit: 1 }), "STORE_CORRUPT");
   });
 });

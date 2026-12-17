@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSpecService } from "../src/spec-service.js";
+import { recordCacheStats } from "../src/spec-store.js";
 import { stableStringify } from "../src/stable-json.js";
 import { FIXED_CLOCK, HUMAN, auditCount, copyFixture, snapshotSpec } from "./helpers/spec-fixture.js";
 
@@ -97,6 +98,20 @@ test("sync records findings with stable fingerprints", () => withFixture(async (
   assert.equal(byCategory.contradiction.resolution, "fixed");
   assert.match(byCategory.contradiction.resolutionRationale, /^Not detected by sync run at /);
   assert.equal(byCategory.missing.state, "open");
+}));
+
+// Spec 021 FR-001/FR-002: one listing serves the comparison, the drafts and the findings writer, and the
+// revision reuses its stats. Before, a sync read every record twice and every finding a third time.
+test("sync reads each store record once", () => withFixture(async (dir, service) => {
+  await service.sync({});
+  const folders = [...(await readdir(join(dir, ".spec", "items"))).map((type) => join(dir, ".spec", "items", type)), join(dir, ".spec", "links")];
+  let records = 0;
+  for (const folder of folders) records += (await readdir(folder)).filter((name) => name.endsWith(".json")).length;
+  const reads = () => { const { hits, misses } = recordCacheStats(); return hits + misses; };
+  const before = reads();
+  const again = await service.sync({});
+  assert.deepEqual(again.auditRecord.details, { counts: again.result.summary, created: [], updated: [] });
+  assert.equal(reads() - before, records);
 }));
 
 test("undocumented route findings target the route file", () => withFixture(async (dir, service) => {

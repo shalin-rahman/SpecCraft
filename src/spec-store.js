@@ -471,6 +471,15 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     }
   }
 
+  // The ID a record file name stands for; throws STORE_CORRUPT for a name no record may have in this folder.
+  function checkRecordName(absolute, name, prefixCheck, folderType) {
+    const id = name.slice(0, -".json".length);
+    const parsed = parseId(id);
+    if (!parsed || !prefixCheck(parsed)) throw corrupt(absolute, "invalid file name");
+    if (folderType && parsed.type !== folderType) throw corrupt(absolute, "type folder mismatch");
+    return id;
+  }
+
   async function readFolder(directory, prefixCheck, validate, folderType, shared = false, seen = null) {
     const kind = `${validate.name}:${folderType ?? ""}`;
     const watched = shared ? WATCHED.get(specDir) : undefined;
@@ -495,10 +504,7 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     const base = directory.endsWith(sep) ? directory : directory + sep;
     const records = await mapLimit(names, LIST_CONCURRENCY, async (name) => {
       const absolute = base + name;
-      const id = name.slice(0, -".json".length);
-      const parsed = parseId(id);
-      if (!parsed || !prefixCheck(parsed)) throw corrupt(absolute, "invalid file name");
-      if (folderType && parsed.type !== folderType) throw corrupt(absolute, "type folder mismatch");
+      const id = checkRecordName(absolute, name, prefixCheck, folderType);
       return readRecord(absolute, id, validate, folderType, shared, collected);
     });
     if (sentinel) {
@@ -512,12 +518,28 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
   // { shared: true } returns frozen records shared with other readers (see sharedRecord); for read-only callers.
   // { stats: Map } collects each file's stat, so revision({ stats }) can describe the same file states without a
   // second stat per file (impact and context read every record and the revision in one call).
-  async function listItems({ type, status, source, tag } = {}, { shared = false, stats = null } = {}) {
+  function requireItemType(type) {
     if (type !== undefined && !ITEM_TYPES.includes(type)) {
       throw new SpecError("VALIDATION_FAILED", `Unknown item type ${type}`, {
         fields: [{ path: "type", rule: "enum", message: "must be a known item type" }]
       });
     }
+  }
+
+  // Item IDs from the file names alone, with listItems' name checks; reads no record (specs/022-paged-item-listing).
+  async function listItemIds({ type } = {}) {
+    requireItemType(type);
+    await requireInitialized();
+    const ids = [];
+    for (const folder of (type ? [type] : [...ITEM_TYPES]).sort()) {
+      const directory = join(paths.itemsDir, folder);
+      for (const name of await listJsonFiles(directory)) ids.push(checkRecordName(join(directory, name), name, isItemPrefix, folder));
+    }
+    return ids;
+  }
+
+  async function listItems({ type, status, source, tag } = {}, { shared = false, stats = null } = {}) {
+    requireItemType(type);
     await requireInitialized();
     const folders = (type ? [type] : [...ITEM_TYPES]).sort();
     const items = [];
@@ -758,6 +780,7 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     writeProject,
     nextId,
     readItem,
+    listItemIds,
     listItems,
     writeItem,
     readLink,

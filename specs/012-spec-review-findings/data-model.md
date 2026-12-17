@@ -210,6 +210,8 @@ Doc evidence: for each doc target, the service calls `ctx.captureEvidence({ kind
 
 `recordFindings(ctx, drafts, { scope, dryRun })` reads `findings-index.json` (§4.4) and, for each draft:
 
+(Spec 021: an optional `stored` array takes the place of listing `items/finding/`, for a caller that has already listed it under the same lock. Sync passes it; review does not.)
+
 | Existing finding with that fingerprint | Action | Counter |
 | --- | --- | --- |
 | none | create (§4.2) | `created` |

@@ -7,7 +7,7 @@ This guide records the verified local setup, current behavior, and the project r
 - Node.js 20 or newer is required by `package.json`. This workspace was last checked on 2026-12-16 with Node.js v26.15.0 and npm 11.21.3 (earlier with v24.13.1). Node 14 or older cannot run `npm test`: `node --test` does not exist there.
 - `package.json` and `package-lock.json` define the JavaScript dependencies; the parser runtime dependency is `@babel/parser`.
 - In a fresh checkout, use `npm ci` when the lockfile is present and synchronized, then run `npm test`. `npm ci` removes an existing `node_modules` before installing, so do not use it when preserving a populated working tree matters. For an already initialized checkout, use the installed dependencies and run tests directly.
-- The project currently defines `npm test`, `npm run test:unit`, and `npm run platform`. There is no configured lint, type-check, or build command.
+- The project currently defines `npm test`, `npm run test:unit`, `npm run platform`, `npm run progress` and `npm run bench`. There is no configured lint, type-check, or build command.
 
 ## Local commands
 
@@ -38,6 +38,17 @@ Invoke-RestMethod http://127.0.0.1:8787/api/whoami -Headers $headers
 Every route except `GET /api/health` needs a token, also from loopback; `PLATFORM_TOKEN` is no longer read. The old `/api/scan`, `/api/reconstruct`, `/api/drift` and `/api/proposals` routes were removed and return 404. Paths in requests go through the same root check as the CLI, which resolves symlinks and junctions before checking containment. Request bodies are limited to 1,000,000 bytes, the default per-peer request limit is 60 per minute, and limiter storage is capped at 10,000 buckets. `PROVIDER_CONFIG` supplies provider configuration as JSON text. Keep credentials outside source control; see [the user guide](user-guide.md) and [provider specification](provider-specification.md).
 
 Agents connect with `node bin/speccraft.js mcp`, an MCP server on stdio; see [the user guide](user-guide.md#connect-an-agent-over-mcp).
+
+### Performance benchmark
+
+```powershell
+npm run bench -- --scale 1000
+npm run bench -- --scale 10000
+```
+
+The benchmark generates a test repository with the given number of source files, syncs it, and times sync, reads, MCP calls and context builds against the limits in [spec 019](../specs/019-release-quality-gates/data-model.md). It prints one line per metric with `pass` or `fail`, saves the numbers to `benchmarks/results/<scale>-<date>.json`, and exits 1 if any limit is missed. A 10k run takes about 5 minutes.
+
+The test repository goes in your temp folder (`speccraft-bench/<scale>`), not in the project. At 10k files a full sync writes about 30,000 finding files. When the test repository sat inside the project, Git tools and the editor kept rescanning those files and slowed down the timed steps. Timings also move with the disk and with other load, so close heavy programs first and run it twice before trusting a failure. On the Windows laptop used for the spec 019 runs, file checks were about 15–20% slower on C: than on D:.
 
 ## Verified current state
 

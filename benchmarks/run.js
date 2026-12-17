@@ -168,7 +168,10 @@ async function measureContext(service, ids) {
 export async function runBenchmark({ scale = 1000, seed = 42, out, storeItems = STORE_ITEMS, now = () => new Date() } = {}) {
   if (!Number.isInteger(scale) || scale < 20) throw new TypeError("scale must be an integer of at least 20");
   const startedAt = now();
-  const fixture = out ?? fileURLToPath(new URL(`./.generated/${scale}/`, import.meta.url));
+  // The fixture lives in the OS temp folder, outside the working tree: written inside it, the ~30,000 files of a
+  // 10k sync kept git status caches, file explorers and editor watchers busy while the incremental sync was timed
+  // (spec 021 tasks.md T005).
+  const fixture = out ?? join(tmpdir(), "speccraft-bench", String(scale));
   // The generator refuses to overwrite a folder it did not make; regenerate so every run starts the same.
   const generated = await generateFixture({ files: scale, seed, out: fixture });
   const root = generated.root;

@@ -35,7 +35,7 @@ Every command accepts `--json` for one JSON document on stdout (errors included)
 speccraft doctor
 ```
 
-It checks that every file loads, that the audit hash chain is intact (it names the first broken record), that references point at existing records, that ID counters are ahead of the IDs in use, and that no lock is older than 10 minutes.
+Run it rather than relying on `list` to spot damage. A plain `list` (no `--status`, `--source` or `--tag`) only opens the items on the page it shows, so a broken item file further down will not make it fail. `doctor` opens every file. It checks that every file loads, that the audit hash chain is intact (it names the first broken record), that references point at existing records, that ID counters are ahead of the IDs in use, and that no lock is older than 10 minutes.
 
 **Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. See [Call the HTTP API](#call-the-http-api).
 

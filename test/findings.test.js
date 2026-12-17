@@ -97,6 +97,22 @@ describe("recordFindings", () => {
     assert.deepEqual(second.files, []);
   });
 
+  // Spec 021 FR-003: sync passes the findings it has already listed under its lock.
+  test("recordFindings uses the stored findings it is given", async () => {
+    const { store, run } = await setup();
+    await run([draft()]);
+    const stored = await store.listItems({ type: "finding" });
+    const ctx = {
+      now: FIXED_TIME, actor: HUMAN,
+      store: { ...store, listItems: () => assert.fail("the stored findings were listed again") },
+      nextId: () => assert.fail("no new finding expected")
+    };
+    const outcome = await recordFindings(ctx, [draft({ severity: "high" })], { scope: VAGUE_ONLY, stored });
+    assert.equal(outcome.updated, 1);
+    assert.equal(outcome.files[0].value.id, stored[0].id);
+    assert.equal(outcome.files[0].expectedVersion, stored[0].version);
+  });
+
   test("changed severity updates", async () => {
     const { run } = await setup();
     await run([draft()]);

@@ -320,7 +320,7 @@ The seven evaluation problems in that document (ambiguity, incompleteness, contr
 
 ## 8. Quality and performance targets
 
-Measured by `npm run bench` on 1k-file and 10k-file generated fixtures on a 4-core laptop with Node 22.
+Measured by `npm run bench` on 1k-file and 10k-file generated fixtures on a 4-core laptop with Node 22. The fixtures are built in the OS temp folder (D-35). How to run it: [workspace setup](workspace-setup.md#performance-benchmark).
 
 | Measure | Target |
 | --- | --- |
@@ -433,3 +433,10 @@ Decided by the owner on 2026-11-27, during the requirements review of specs 008â
 | D-32 | `speccraft agents generate` needs an initialized store and fails with `STORE_NOT_INITIALIZED` (exit 6) without one | Generate from defaults without a store |
 | D-33 | The review UI impact panel groups rows by severity; the item type is a label on each row | Group by item type |
 | D-34 | Tasks in 014, 015 and 016 that register MCP tools or add 019 quality sets run only if spec 011 or 019 is already built; otherwise the later spec does that work | Build 011 and 019 first; duplicate the work in both specs |
+
+Decided by the owner on 2026-12-17, while getting the 10k benchmark to pass:
+
+| ID | Decision | Rejected options |
+| --- | --- | --- |
+| D-35 | `npm run bench` builds its test repository in the OS temp folder, outside the project, so Git tools and editors watching the project do not slow the timed steps (spec 021) | Keep it in `benchmarks/.generated/` and ask contributors to exclude the folder; only make sync faster |
+| D-36 | A `list` without `--status`, `--source` or `--tag` picks its page from file names and opens only the items on that page. A broken item file elsewhere no longer fails that call; `doctor` and filtered lists still find it (spec 022) | Keep opening every item on every list |

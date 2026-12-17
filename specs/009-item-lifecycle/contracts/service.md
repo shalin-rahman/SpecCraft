@@ -145,6 +145,7 @@ Errors: `VALIDATION_FAILED`, `NOT_FOUND`, `STORE_CORRUPT`.
 
 - Filters as `store.listItems`. `limit` 1–500; `cursor` is the last ID of the previous page; items sorted by `compareIds`.
 - `status` may be a single value or an array.
+- Without `status`, `source` and `tag`, the page is chosen from the file names (`store.listItemIds`) and only its records are read (spec 022, 2026-12-17). File names are checked for the whole store, so a bad name or a wrong type folder still fails with `STORE_CORRUPT`. A record whose content is corrupt fails the call only when it is on the page. With any of those filters, every record is read, as before. `doctor` checks every record.
 
 ### `async search({ q, type, status, limit = 20 })`
 

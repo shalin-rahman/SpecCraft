@@ -110,12 +110,13 @@ function differs(item, fields) {
 }
 
 // ctx: { now, actor, store, nextId }. scope: { detectors: string[], targets: string[] | null } (null = whole store).
-// `run` names the caller in the auto-resolve rationale (review, sync).
+// `run` names the caller in the auto-resolve rationale (review, sync). `stored`: the stored findings, in
+// listItems({ type: "finding" }) order, when the caller has already listed them under the same lock (sync).
 // Returns counts, `findings` ([{ item, change }] for every draft not suppressed), `files` and `index`.
-export async function recordFindings(ctx, drafts, { scope, run = "review" } = {}) {
+export async function recordFindings(ctx, drafts, { scope, run = "review", stored: listed } = {}) {
   const detectors = new Set(scope?.detectors ?? []);
   const scopeTargets = scope?.targets === null || scope?.targets === undefined ? null : new Set(scope.targets);
-  const stored = await ctx.store.listItems({ type: "finding" });
+  const stored = Array.isArray(listed) ? listed : await ctx.store.listItems({ type: "finding" });
   const index = await loadFindingsIndex(ctx, stored);
   const byId = new Map(stored.map((finding) => [finding.id, finding]));
   const byFingerprint = new Map(Object.entries(index.byFingerprint).map(([fingerprint, id]) => [fingerprint, byId.get(id)]));

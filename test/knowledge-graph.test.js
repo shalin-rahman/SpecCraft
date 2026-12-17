@@ -152,3 +152,20 @@ test("preserves graph edge order when reciprocal links tie on neighbor and type"
   const result = traverseKnowledgeGraph(graph, "B");
   assert.equal(result[0].relationships[0].traversal, "reverse");
 });
+
+// Spec 021: buildSpecGraph hands over objects it built for the graph alone and skips the deep copy.
+test("copyInputs false gives the same graph without copying", () => {
+  const input = () => ({
+    nodes: [
+      { id: "REQ-1", type: "requirement", reviewState: "approved", metadata: { status: "approved" } },
+      { id: "code:a.js", type: "file", metadata: { kind: "code", path: "a.js" } }
+    ],
+    edges: [{ from: "REQ-1", to: "code:a.js", type: "implemented-by", confidence: 0.9, evidence: ["EVD-1"], reviewState: "approved" }],
+    revision: "7"
+  });
+  const copied = createKnowledgeGraph(input());
+  const owned = input();
+  const taken = createKnowledgeGraph({ ...owned, copyInputs: false });
+  assert.deepEqual(taken, copied);
+  assert.equal(taken.nodes.find((node) => node.id === "REQ-1").metadata, owned.nodes[0].metadata);
+});

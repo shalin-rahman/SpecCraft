@@ -46,7 +46,7 @@ p95 is the value at index `ceil(0.95 * n) - 1` of the sorted samples.
 - Each file: about 60 lines; 1 to 3 imports of earlier files; 2 to 4 functions; every 10th JS file registers an Express-style route (`app.post("/api/x<k>", …)`).
 - Every 5th source file gets a test file under `test/` that imports it.
 - A `.spec/` store with `files / 20` approved requirements, each linked to 1 to 3 symbols, written through the service so it is valid.
-- Output: `benchmarks/.generated/<files>/`. Add `benchmarks/.generated/` and `benchmarks/results/*.json` except a committed `baseline-*.json` to `.gitignore`.
+- Output: `benchmarks/.generated/<files>/` when `generateFixture` is called without `out`. `npm run bench` passes `<os temp>/speccraft-bench/<scale>/` instead, outside the working tree, so tools watching the repository do not compete with the timed runs (changed 2026-12-17, spec 021). Add `benchmarks/.generated/` and `benchmarks/results/*.json` except a committed `baseline-*.json` to `.gitignore`.
 
 ## Labelled set file
 

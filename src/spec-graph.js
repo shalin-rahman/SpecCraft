@@ -158,7 +158,9 @@ export function buildSpecGraph({
   const graph = createKnowledgeGraph({
     nodes: [...nodes.values()],
     edges: [...codeEdges.values(), ...linkEdges.values()],
-    revision: codeGraph?.revision ?? "0"
+    revision: codeGraph?.revision ?? "0",
+    // Every node and edge above was built for this graph alone.
+    copyInputs: false
   });
   return { graph, diagnostics };
 }

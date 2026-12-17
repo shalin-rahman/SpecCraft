@@ -98,6 +98,11 @@ function confidenceValue(value) {
 }
 
 export function createKnowledgeNode(input) {
+  return knowledgeNode(input, true);
+}
+
+// copy: false takes the input as is, for callers that built it for this graph and never touch it again.
+function knowledgeNode(input, copy) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("A knowledge node object is required");
   }
@@ -114,7 +119,7 @@ export function createKnowledgeNode(input) {
     throw new RangeError("version must be a positive integer");
   }
 
-  const node = structuredClone(input);
+  const node = copy ? structuredClone(input) : input;
   return {
     ...node,
     id,
@@ -130,6 +135,10 @@ export function createKnowledgeNode(input) {
 }
 
 export function createKnowledgeEdge(input) {
+  return knowledgeEdge(input, true);
+}
+
+function knowledgeEdge(input, copy) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("A knowledge edge object is required");
   }
@@ -141,7 +150,7 @@ export function createKnowledgeEdge(input) {
   }
 
   return {
-    ...structuredClone(input),
+    ...(copy ? structuredClone(input) : input),
     from,
     to,
     type,
@@ -152,18 +161,20 @@ export function createKnowledgeEdge(input) {
   };
 }
 
-export function createKnowledgeGraph({ nodes = [], edges = [], revision = "0" } = {}) {
+// copyInputs: false skips the deep copy of every node and edge (spec 021): only for callers that build the
+// inputs for this call alone, as buildSpecGraph does. The result is the same either way.
+export function createKnowledgeGraph({ nodes = [], edges = [], revision = "0", copyInputs = true } = {}) {
   if (!Array.isArray(nodes) || !Array.isArray(edges)) {
     throw new TypeError("Graph nodes and edges must be arrays");
   }
-  const normalizedNodes = nodes.map(createKnowledgeNode);
+  const normalizedNodes = nodes.map((node) => knowledgeNode(node, copyInputs));
   const nodesById = new Map();
   for (const node of normalizedNodes) {
     if (nodesById.has(node.id)) throw new Error(`Duplicate knowledge node: ${node.id}`);
     nodesById.set(node.id, node);
   }
 
-  const normalizedEdges = edges.map(createKnowledgeEdge);
+  const normalizedEdges = edges.map((edge) => knowledgeEdge(edge, copyInputs));
   const edgeKeys = new Set();
   for (const edge of normalizedEdges) {
     if (!nodesById.has(edge.from) || !nodesById.has(edge.to)) {
