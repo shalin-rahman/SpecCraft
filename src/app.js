@@ -16,7 +16,7 @@ const demoProject = createSpecProject({
       description: "Requirements, decisions, and evidence live with the code.",
       priority: "high",
       status: "approved",
-      evidence: ["docs/requirment-spec-of-SpecCraft.md"]
+      evidence: ["docs/speccraft-requirements-specification.md"]
     },
     {
       id: "REQ-002",
@@ -42,7 +42,7 @@ const demoProject = createSpecProject({
   ],
   traceLinks: [
     { from: "REQ-001", to: "BR-001", type: "governed-by", evidence: ["README.md"] },
-    { from: "REQ-001", to: "WF-001", type: "implemented-by", evidence: ["docs/requirment-spec-of-SpecCraft.md"] },
+    { from: "REQ-001", to: "WF-001", type: "implemented-by", evidence: ["docs/speccraft-requirements-specification.md"] },
     { from: "REQ-001", to: "src/spec-model.js", type: "implemented-in", evidence: ["src/spec-model.js"] },
     { from: "REQ-001", to: "test/spec-model.test.js", type: "verified-by", evidence: ["test/spec-model.test.js"] }
   ]

@@ -3,11 +3,58 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SpecCraft — Keep the project understandable</title>
+    <title>SpecCraft — Requirements, decisions and evidence in Git, for people and AI agents</title>
     <meta
       name="description"
-      content="SpecCraft is a working project record for requirements, code evidence, decisions, and change review."
+      content="SpecCraft is a local-first project knowledge layer: keep requirements, decisions and evidence in Git, check them against the code, trace impact, and serve approved context to AI coding agents over MCP."
     />
+    <meta
+      name="keywords"
+      content="requirements traceability, spec-driven development, living documentation, MCP server, AI coding agents, context engineering, drift detection, impact analysis"
+    />
+    <meta name="author" content="Habibur Rahman Shalin" />
+    <link rel="canonical" href="https://shalin-rahman.github.io/SpecCraft/" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111'/%3E%3Ctext x='32' y='44' font-size='36' font-family='Georgia,serif' fill='%23fff' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E"
+    />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SpecCraft" />
+    <meta property="og:title" content="SpecCraft — Requirements, decisions and evidence in Git" />
+    <meta
+      property="og:description"
+      content="Keep approved requirements next to the code, check them against it, and give every AI coding agent the same context over MCP."
+    />
+    <meta property="og:url" content="https://shalin-rahman.github.io/SpecCraft/" />
+    <meta
+      property="og:image"
+      content="https://shalin-rahman.github.io/SpecCraft/assets/social-preview.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SpecCraft — Requirements, decisions and evidence in Git" />
+    <meta
+      name="twitter:description"
+      content="Local-first project knowledge layer with spec-vs-code checks, impact analysis and an MCP server for AI coding agents."
+    />
+    <meta
+      name="twitter:image"
+      content="https://shalin-rahman.github.io/SpecCraft/assets/social-preview.png"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "SpecCraft",
+        "description": "Local-first project knowledge layer: requirements, decisions and evidence in Git, spec-vs-code checks, impact analysis, and an MCP server for AI coding agents.",
+        "codeRepository": "https://github.com/shalin-rahman/SpecCraft",
+        "programmingLanguage": "JavaScript",
+        "runtimePlatform": "Node.js",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": { "@type": "Person", "name": "Habibur Rahman Shalin" }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -29,7 +76,7 @@
           <a href="#mvp">Try the model</a>
           <a href="#roadmap">Next steps</a>
         </nav>
-        <a class="nav-cta" href="docs/user-guide.md">Read the guide</a>
+        <a class="nav-cta" href="https://github.com/shalin-rahman/SpecCraft/blob/main/docs/user-guide.md">Read the guide</a>
       </header>
 
       <main>
@@ -46,7 +93,7 @@
             </p>
             <div class="cta-row">
               <a class="primary" href="#mvp">Try the working example</a>
-              <a class="secondary" href="docs/requirment-spec-of-SpecCraft.md">Read the specification</a>
+              <a class="secondary" href="https://github.com/shalin-rahman/SpecCraft/blob/main/docs/speccraft-requirements-specification.md">Read the specification</a>
             </div>
             <ul class="hero-points" aria-label="Key highlights">
               <li>Write down the decision</li>

@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in the CLI, HTTP API or MCP server does not work as documented
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command, route or MCP tool you ran and what you saw. Paste output with `--json` if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. speccraft init
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "OS, Node.js version, SpecCraft commit"
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "Security issue? Don't file it here. See SECURITY.md."

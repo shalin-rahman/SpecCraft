@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use SpecCraft in research, please cite it as below."
+title: "SpecCraft: a local-first project knowledge layer for requirements, evidence and AI coding agents"
+type: software
+authors:
+  - given-names: Habibur Rahman
+    family-names: Shalin
+repository-code: "https://github.com/shalin-rahman/SpecCraft"
+url: "https://shalin-rahman.github.io/SpecCraft/"
+license: MIT
+version: 0.1.0
+date-released: 2026-12-17
+keywords:
+  - requirements engineering
+  - requirements traceability
+  - spec-driven development
+  - model context protocol
+  - AI coding agents

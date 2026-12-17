@@ -1,8 +1,39 @@
 {
   "name": "speccraft",
   "version": "0.1.0",
-  "description": "A project knowledge layer for requirements, decisions, evidence, and implementation traceability.",
+  "description": "Local-first project knowledge layer: requirements, decisions and evidence in Git, spec-vs-code checks, impact analysis, and an MCP server for AI coding agents.",
   "license": "MIT",
+  "author": "Habibur Rahman Shalin",
+  "homepage": "https://github.com/shalin-rahman/SpecCraft#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shalin-rahman/SpecCraft.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shalin-rahman/SpecCraft/issues"
+  },
+  "keywords": [
+    "requirements",
+    "requirements-engineering",
+    "requirements-traceability",
+    "specification",
+    "spec-driven-development",
+    "living-documentation",
+    "traceability",
+    "knowledge-graph",
+    "code-graph",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agents",
+    "coding-agents",
+    "context-engineering",
+    "brownfield",
+    "drift-detection",
+    "impact-analysis",
+    "local-first",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "speccraft": "bin/speccraft.js"

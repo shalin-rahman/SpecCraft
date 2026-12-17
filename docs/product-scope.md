@@ -2,7 +2,7 @@
 
 **Status**: Approved scope for v1. Nothing in this document is implemented unless the "Current state" column says so.
 **Date**: 2026-11-27
-**Sources**: [Product Specification v1.0](SpecCraft_Product_Specification_v1.0.docx), [evaluation problems](evaluations_requirment_engineerings.md), [implementation principles](review-feedback.md), and the decision log at the end of this file.
+**Sources**: [Product Specification v1.0](SpecCraft_Product_Specification_v1.0.docx), [evaluation problems](requirements-engineering-evaluation.md), [implementation principles](review-feedback.md), and the decision log at the end of this file.
 
 This file is the single definition of what v1 is. Each capability has its own Spec Kit folder under `specs/008-…` to `specs/019-…` with the spec, plan and tasks. Those folders use the shared contracts in section 6 of this file. If a spec and this file disagree, fix the spec.
 
@@ -308,7 +308,7 @@ CLI commands, MCP tools and HTTP routes map one-to-one to service methods. The f
 
 ## 7. Shared test fixture
 
-`test/fixtures/membership-app/` is a small JavaScript app built from the worked example in [evaluations_requirment_engineerings.md](evaluations_requirment_engineerings.md) section 7 (one requirement through the whole system). Spec 008 task T001 creates it. It contains:
+`test/fixtures/membership-app/` is a small JavaScript app built from the worked example in [requirements-engineering-evaluation.md](requirements-engineering-evaluation.md) section 7 (one requirement through the whole system). Spec 008 task T001 creates it. It contains:
 
 - `docs/requirements.md` with REQ-104 (closure needs zero balance and officer approval), REQ-121 (closed members may create transactions, which contradicts REQ-104's intent), a vague requirement ("process membership quickly") and one with no actor.
 - `src/membership.js` with `closeMembership` (checks balance, does not check officer approval: partial), `reopenMembership` (no requirement: undocumented).

@@ -7,7 +7,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
 
 ## Phase 1: Shared fixture
 
-- [x] T001 [P] Create `test/fixtures/membership-app/` with the files below. It is used by specs 008–019. Item files are written with `stableStringify` output format (sorted keys, 2-space indent, LF, trailing newline). Add `test/fixtures/membership-app/README.md` with one line: "Fixture for SpecCraft tests. Built from the membership-closure example in docs/evaluations_requirment_engineerings.md section 7. Do not run this code outside tests."
+- [x] T001 [P] Create `test/fixtures/membership-app/` with the files below. It is used by specs 008–019. Item files are written with `stableStringify` output format (sorted keys, 2-space indent, LF, trailing newline). Add `test/fixtures/membership-app/README.md` with one line: "Fixture for SpecCraft tests. Built from the membership-closure example in docs/requirements-engineering-evaluation.md section 7. Do not run this code outside tests."
 
   **`docs/requirements.md`** (input for review and import; not yet in `.spec/`):
 
