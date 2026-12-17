@@ -37,6 +37,7 @@ const IDEMPOTENCY_CACHE = "idempotency.json";
 const IDEMPOTENCY_LIMIT = 1000;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,200}$/;
 const HISTORY_LIMIT = 50;
+const WRITE_CONCURRENCY = 16;
 const EXCERPT_LIMIT = 500;
 const SNIPPET_LIMIT = 160;
 const STALE_LOCK_MS = 10 * 60 * 1000;
@@ -377,6 +378,23 @@ export function createSpecService({
     return store.writeChangeset({ ...args, changeset: entry.value });
   }
 
+  // New files go first and in parallel: nothing stored points at them yet, and sync can create thousands of
+  // findings at once (spec 019 benchmark, scanFullMs). Updates and deletes follow one at a time, in order, and
+  // only after every create succeeded, as before.
+  async function writeFileEntries(files) {
+    const creates = files.filter((entry) => entry.action === "create");
+    const rest = files.filter((entry) => entry.action !== "create");
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(WRITE_CONCURRENCY, creates.length) }, async () => {
+      while (next < creates.length) {
+        const entry = creates[next];
+        next += 1;
+        await writeFileEntry(entry);
+      }
+    }));
+    for (const entry of rest) await writeFileEntry(entry);
+  }
+
   function createContext(project) {
     const working = structuredClone(project);
     const now = clock();
@@ -437,7 +455,7 @@ export function createSpecService({
         return normalize({ result: outcome.result, writes, auditRecord: null });
       }
       if (ctx.projectChanged()) await store.writeProject(ctx.project);
-      for (const entry of files) await writeFileEntry(entry);
+      await writeFileEntries(files);
       for (const entry of outcome.cache ?? []) {
         try {
           await store.writeCache(entry.name, entry.value);
@@ -495,9 +513,9 @@ export function createSpecService({
   async function getProject() {
     await requireRead();
     const project = await store.readProject();
-    const items = await store.listItems();
-    const links = await store.listLinks();
-    const changesets = await store.listChangesets();
+    const items = await store.listItems({}, { shared: true });
+    const links = await store.listLinks({}, { shared: true });
+    const changesets = await store.listChangesets({}, { shared: true });
     const agents = await loadAgents(root);
     return {
       project,
@@ -519,12 +537,12 @@ export function createSpecService({
     requireItemId(id);
     if (type !== undefined && type !== parseId(id).type) throw new SpecError("NOT_FOUND", `No ${type} ${id}`, { id, type });
     const item = await store.readItem(id);
-    const links = await store.listLinks();
+    const links = await store.listLinks({}, { shared: true });
     return {
       item,
       links: {
-        outgoing: links.filter((link) => link.from === id),
-        incoming: links.filter((link) => link.to === id)
+        outgoing: structuredClone(links.filter((link) => link.from === id)),
+        incoming: structuredClone(links.filter((link) => link.to === id))
       }
     };
   }
@@ -534,11 +552,11 @@ export function createSpecService({
     checkLimit(limit, "limit", 500);
     if (cursor !== undefined && cursor !== null && !parseId(cursor)) throw invalid("cursor", "pattern", "must be an ID from nextCursor");
     const statuses = status === undefined ? null : Array.isArray(status) ? status : [status];
-    const items = (await store.listItems({ type, source, tag }))
+    const items = (await store.listItems({ type, source, tag }, { shared: true }))
       .filter((item) => !statuses || statuses.includes(item.status))
       .sort((a, b) => compareIds(a.id, b.id))
       .filter((item) => !cursor || compareIds(item.id, cursor) > 0);
-    const page = items.slice(0, limit);
+    const page = structuredClone(items.slice(0, limit));
     return { items: page, nextCursor: items.length > limit ? page.at(-1).id : null };
   }
 
@@ -549,17 +567,23 @@ export function createSpecService({
     const needle = q.trim().toLowerCase();
     const statuses = status === undefined ? null : Array.isArray(status) ? status : [status];
     const results = [];
-    for (const item of await store.listItems({ type })) {
+    for (const item of await store.listItems({ type }, { shared: true })) {
       if (statuses ? !statuses.includes(item.status) : HIDDEN_FROM_SEARCH.includes(item.status)) continue;
       let score = 0;
       if (item.title.toLowerCase().includes(needle)) score += 2;
       if (item.statement.toLowerCase().includes(needle)) score += 1;
       for (const tagValue of item.tags ?? []) if (tagValue.toLowerCase().includes(needle)) score += 1;
       if (score === 0) continue;
-      results.push({ id: item.id, type: item.type, status: item.status, title: item.title, score, snippet: snippetFor(item.statement, needle) });
+      results.push({ item, score });
     }
-    results.sort((a, b) => b.score - a.score || compareIds(a.id, b.id));
-    return { results: results.slice(0, limit) };
+    results.sort((a, b) => b.score - a.score || compareIds(a.item.id, b.item.id));
+    // Snippets (and their secret redaction) only for the page returned: a common word can match thousands of
+    // findings, and redacting every match cost ~500 ms per search at 10k files (spec 019 benchmark, mcpP95Ms).
+    return {
+      results: results.slice(0, limit).map(({ item, score }) => ({
+        id: item.id, type: item.type, status: item.status, title: item.title, score, snippet: snippetFor(item.statement, needle)
+      }))
+    };
   }
 
   async function getLink(id) {
@@ -1822,12 +1846,14 @@ export function createSpecService({
       throw new SpecError("VALIDATION_FAILED", "No scan cache to compare with; run speccraft sync first", { reason: "no-scan-cache" });
     }
 
-    const items = await store.listItems();
-    const links = await store.listLinks();
-    const changesets = await store.listChangesets();
+    // One stat per store file: the revision describes the same file states as the records read here.
+    const stats = new Map();
+    const items = await store.listItems({}, { shared: true, stats });
+    const links = await store.listLinks({}, { shared: true, stats });
+    const changesets = await store.listChangesets({}, { shared: true, stats });
     const code = await codeFacts(project);
     const codeGraph = code.facts.codeGraph;
-    const revisions = { storeRevision: await store.revision(), codeRevision: prefixedRevision(code.facts.scan?.revision) };
+    const revisions = { storeRevision: await store.revision({ stats }), codeRevision: prefixedRevision(code.facts.scan?.revision) };
 
     if (form === "id") {
       const codeIds = new Set((codeGraph?.nodes ?? []).map((node) => `${CODE_PREFIX}${node.id}`));
@@ -1835,7 +1861,7 @@ export function createSpecService({
       const item = requireStart(input.id, items, (id) => codeIds.has(id) || linkEnds.has(id));
       const ctx = createImpactContext({ items, links, changesets, codeGraph, extraStatuses: item ? [item.status] : [] });
       if (!ctx.nodesById.has(input.id)) throw new SpecError("NOT_FOUND", `No item or code node ${input.id}`, { id: input.id });
-      return impactFromItem(ctx, input.id, revisions);
+      return structuredClone(impactFromItem(ctx, input.id, revisions));
     }
 
     const ctx = createImpactContext({ items, links, changesets, codeGraph });
@@ -1846,7 +1872,7 @@ export function createSpecService({
         ...drift.changed.map((path) => ({ path, change: "changed" })),
         ...drift.removed.map((path) => ({ path, change: "removed" }))
       ];
-      return impactFromPaths(ctx, changes, { kind: "changed", computedFrom: "scan-cache", ...revisions });
+      return structuredClone(impactFromPaths(ctx, changes, { kind: "changed", computedFrom: "scan-cache", ...revisions }));
     }
 
     const scanned = (code.facts.scan?.files ?? []).map((file) => file.path);
@@ -1862,7 +1888,7 @@ export function createSpecService({
       const exists = await stat(join(root, ...path.split("/"))).then(() => true, () => false);
       changes.set(path, exists ? "changed" : "removed");
     }
-    return impactFromPaths(ctx, [...changes].map(([path, change]) => ({ path, change })), { computedFrom: "input", ...revisions });
+    return structuredClone(impactFromPaths(ctx, [...changes].map(([path, change]) => ({ path, change })), { computedFrom: "input", ...revisions }));
   }
 
   async function traceItem(id, { depth = TRACE_DEFAULT_DEPTH } = {}) {
@@ -1872,14 +1898,14 @@ export function createSpecService({
     }
     await requireRead();
     await store.readProject();
-    const items = await store.listItems();
-    const links = await store.listLinks();
+    const items = await store.listItems({}, { shared: true });
+    const links = await store.listLinks({}, { shared: true });
     const linkEnds = new Set(links.flatMap((link) => [link.from, link.to]));
     const item = requireStart(id, items, (ref) => linkEnds.has(ref));
     // Links only: code-graph edges are not followed, so code nodes appear only as link endpoints.
     const ctx = createImpactContext({ items, links, codeGraph: null, extraStatuses: item ? [item.status] : [] });
     if (!ctx.nodesById.has(id)) throw new SpecError("NOT_FOUND", `No item or code node ${id}`, { id });
-    return traceFrom(ctx, id, { depth });
+    return structuredClone(traceFrom(ctx, id, { depth }));
   }
 
   // ---------- context (spec 015, data-model.md) ----------
@@ -1912,10 +1938,11 @@ export function createSpecService({
     }
     await requireRead();
     const project = await store.readProject();
-    const items = await store.listItems();
+    const stats = new Map();
+    const items = await store.listItems({}, { shared: true, stats });
     if (!items.some((item) => item.id === target)) throw new SpecError("NOT_FOUND", `No item ${target}`, { id: target });
-    const links = await store.listLinks();
-    const storeRevision = await store.revision();
+    const links = await store.listLinks({}, { shared: true, stats });
+    const storeRevision = await store.revision({ stats });
     // Verification states only when the cache was computed from this store (tasks.md A4).
     const cached = await store.readCache(VERIFICATION_CACHE).catch(() => null);
     const fresh = cached && cached.storeRevision === storeRevision && isObject(cached.verificationState);
@@ -1932,7 +1959,8 @@ export function createSpecService({
       }
       return code.readText(path);
     };
-    return compileContextPackage({
+    // items and links are shared frozen records (store listItems { shared: true }); the package gets its own copy.
+    return structuredClone(await compileContextPackage({
       target,
       task: task === null ? null : task.trim(),
       budget: budget ?? project.settings?.defaultBudget ?? 4000,
@@ -1944,7 +1972,7 @@ export function createSpecService({
       codeInfo: (ref) => infoByRef.get(ref) ?? null,
       readGuarded,
       revisions: { storeRevision, codeRevision: prefixedRevision(code.facts.scan?.revision) }
-    });
+    }));
   }
 
   // ---------- doctor (contract §3) ----------

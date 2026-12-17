@@ -58,6 +58,22 @@ test("maxFiles 3 on 5 files returns 3 files and truncated true", () => withRoot(
   assert.equal(scan.truncated, true);
 }));
 
+// The walk stats a directory's files together (spec 019 benchmark); order, size skips and the cap stay as before.
+test("concurrent stats keep walk order, size skips and the cap", () => withRoot(async (root) => {
+  await mkdir(join(root, "b-dir"));
+  await writeFile(join(root, "a.js"), "export const a = 1;");
+  await writeFile(join(root, "b-dir", "x.js"), "export const x = 1;");
+  await writeFile(join(root, "big.js"), `export const big = "${"x".repeat(200)}";`);
+  await writeFile(join(root, "c.js"), "export const c = 1;");
+  await writeFile(join(root, "d.js"), "export const d = 1;");
+  const all = await walkSourceFiles(root, { maxFileBytes: 100 });
+  assert.deepEqual(all.files.map((file) => file.path), ["a.js", "b-dir/x.js", "c.js", "d.js"]);
+  assert.equal(all.truncated, false);
+  const capped = await walkSourceFiles(root, { maxFiles: 3, maxFileBytes: 100 });
+  assert.deepEqual(capped.files.map((file) => file.path), ["a.js", "b-dir/x.js", "c.js"]);
+  assert.equal(capped.truncated, true);
+}));
+
 test("paths limits the walk", () => withRoot(async (root) => {
   await mkdir(join(root, "src", "lib"), { recursive: true });
   await mkdir(join(root, "other"));

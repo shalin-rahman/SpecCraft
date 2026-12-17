@@ -197,7 +197,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` tasks touch different files and c
   - "list on empty store": after `init`, `listItems()` returns `[]`.
   - "list filters and sorts": with REQ-0002, REQ-0010, RULE-0001 (REQ-0010 deprecated), `listItems({ type: "requirement", status: "approved" })` returns `[REQ-0002]`; `listItems()` order is requirement before rule, REQ-0002 before REQ-0010.
   - "CRLF file is read": a file rewritten with CRLF reads fine.
-  - "list 1000 items": write 1,000 requirements and list them in under 2,000 ms (skip when `process.env.CI_SLOW === "1"`).
+  - "list 1000 items": write 1,000 requirements and list them. The 2,000 ms limit moved to `npm run bench`, metric `storeWriteListMs`, on 2026-12-17 (SC-002).
 - [x] T007 [US1] Add `readLink`, `listLinks`, `writeLink`, `removeLink`, `readChangeset`, `listChangesets`, `writeChangeset`, `readCache`, `writeCache`, `revision`. Tests:
   - "links round trip": write LINK-0001; `listLinks({ from: "REQ-0001" })` returns it; `removeLink("LINK-0001")` deletes the file and returns the link; a second remove rejects with `NOT_FOUND`.
   - "changeset round trip": write CS-0001 with an `update` op; `listChangesets({ status: "open" })` returns it.

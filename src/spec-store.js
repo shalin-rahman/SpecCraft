@@ -2,8 +2,9 @@
 // One JSON file per item, link and change set; byte-stable output; hash-chained audit log.
 // Store methods do not take the store lock themselves: callers wrap each mutation in withLock (plan decision 1).
 import { createHash } from "node:crypto";
+import { watch } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { FileJobQueue, persistAtomically } from "./file-job-queue.js";
 import { DurableAuditLog } from "./file-stores.js";
 import { SpecError } from "./spec-errors.js";
@@ -29,6 +30,116 @@ async function exists(path) {
     if (error.code === "ENOENT") return false;
     throw error;
   }
+}
+
+// Parsed, validated records by absolute path, shared by every store in the process (the HTTP server builds one
+// per request). An entry is reused only while the file's size, mtime, ctime and inode are unchanged; any write,
+// atomic replace, checkout or in-place edit changes them, so a changed file is always read again. Opening files
+// is the slow part on large stores (spec 019 benchmark, readP95Ms); stat is about ten times cheaper.
+const RECORD_CACHE = new Map();
+const RECORD_CACHE_LIMIT = 200_000;
+// Content hashes for revision(), with the same reuse rule.
+const HASH_CACHE = new Map();
+
+const sameFile = (entry, info) => entry.size === info.size && entry.mtimeMs === info.mtimeMs &&
+  entry.ctimeMs === info.ctimeMs && entry.ino === info.ino;
+
+function rememberRecord(absolute, info, kind, value) {
+  if (RECORD_CACHE.size >= RECORD_CACHE_LIMIT) RECORD_CACHE.delete(RECORD_CACHE.keys().next().value);
+  const entry = { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, ino: info.ino, kind, json: JSON.stringify(value), shared: null };
+  RECORD_CACHE.set(absolute, entry);
+  return entry;
+}
+
+function deepFreeze(value) {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) deepFreeze(value[key]);
+  }
+  return value;
+}
+
+// A cached record for a read-only caller ({ shared: true }): one deep-frozen object, built on first use and handed
+// to every such caller, so a full scan copies nothing. Freezing makes a stray write throw instead of changing what
+// later readers see. Other callers keep getting their own copy.
+const sharedRecord = (entry) => (entry.shared ??= deepFreeze(JSON.parse(entry.json)));
+
+// ---------- read snapshots for long-running servers (specs/020-store-read-snapshots) ----------
+// With watchStore() on, a shared read of a folder can reuse the folder's last records without a stat per file.
+// A snapshot is reused only while the folder's watcher is healthy and reported nothing since the read started,
+// the folder's mtime and the audit log's size and mtime are unchanged (SpecCraft writes rename into the folder and
+// append to the log), and it is younger than maxAgeMs, which bounds how long a missed watcher event can hide an
+// in-place edit.
+const DEFAULT_SNAPSHOT_MAX_AGE_MS = 5000;
+// `.spec` directory -> { maxAgeMs, watchImpl, folders: Map<folder, { watcher, generation, healthy }> }
+const WATCHED = new Map();
+// folder -> { kind, state, generation, takenAt, records, stats, folderMtimeMs, auditSize, auditMtimeMs }
+const FOLDER_SNAPSHOTS = new Map();
+
+function folderState(watched, directory) {
+  const known = watched.folders.get(directory);
+  if (known) return known;
+  let watcher;
+  try {
+    watcher = watched.watchImpl(directory, { persistent: false });
+  } catch (error) {
+    // Not created yet: watch it on a later read. Anything else: read this folder file by file.
+    if (error.code === "ENOENT") return null;
+    const state = { watcher: null, generation: 0, healthy: false };
+    watched.folders.set(directory, state);
+    return state;
+  }
+  const state = { watcher, generation: 0, healthy: true };
+  watcher.on("change", () => { state.generation += 1; });
+  watcher.on("error", () => {
+    state.healthy = false;
+    try { watcher.close(); } catch { /* already closed */ }
+  });
+  watched.folders.set(directory, state);
+  return state;
+}
+
+function closeWatch(specDir) {
+  const watched = WATCHED.get(specDir);
+  if (!watched) return;
+  WATCHED.delete(specDir);
+  for (const state of watched.folders.values()) {
+    try { state.watcher?.close(); } catch { /* already closed */ }
+  }
+  for (const directory of [...FOLDER_SNAPSHOTS.keys()]) {
+    if (directory.startsWith(specDir + sep)) FOLDER_SNAPSHOTS.delete(directory);
+  }
+}
+
+// For `speccraft mcp` and `speccraft serve`: watch the store folders of `root` so shared reads can use snapshots.
+// Returns { close() }. Processes that never call it keep the per-file check on every read.
+export function watchStore(root, { maxAgeMs = DEFAULT_SNAPSHOT_MAX_AGE_MS, watchImpl = watch } = {}) {
+  if (typeof root !== "string" || !isAbsolute(root)) throw new TypeError("watchStore requires an absolute root path");
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs < 0) throw new RangeError("maxAgeMs must be a number >= 0");
+  const specDir = join(root, ".spec");
+  closeWatch(specDir);
+  const watched = { maxAgeMs, watchImpl, folders: new Map() };
+  WATCHED.set(specDir, watched);
+  for (const directory of [...ITEM_TYPES.map((type) => join(specDir, "items", type)), join(specDir, "links"), join(specDir, "changesets")]) {
+    folderState(watched, directory);
+  }
+  return { close: () => { if (WATCHED.get(specDir) === watched) closeWatch(specDir); } };
+}
+
+const CACHE_STATS = { hits: 0, misses: 0, snapshotHits: 0 };
+
+// Test hooks: drop every cached record, hash and folder snapshot; read the hit and miss counts.
+export function clearRecordCache() {
+  RECORD_CACHE.clear();
+  HASH_CACHE.clear();
+  FOLDER_SNAPSHOTS.clear();
+  CACHE_STATS.hits = 0;
+  CACHE_STATS.misses = 0;
+  CACHE_STATS.snapshotHits = 0;
+}
+
+export function recordCacheStats() {
+  return { ...CACHE_STATS, records: RECORD_CACHE.size, hashes: HASH_CACHE.size };
 }
 
 async function readOptional(path) {
@@ -253,12 +364,32 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     if (folderType && value.type !== folderType) throw corrupt(absolute, "type folder mismatch");
   }
 
-  async function readRecord(absolute, id, validate, folderType) {
+  async function readRecord(absolute, id, validate, folderType, shared = false, seen = null) {
+    let info;
+    try {
+      info = await stat(absolute);
+      seen?.set(absolute, info);
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+    // The validator and folder are part of the key, so a file is never reused under other rules.
+    const kind = `${validate.name}:${folderType ?? ""}`;
+    const cached = RECORD_CACHE.get(absolute);
+    // Records are plain JSON; parsing the kept text gives each caller its own copy and is faster than structuredClone.
+    if (cached && cached.kind === kind && sameFile(cached, info)) {
+      CACHE_STATS.hits += 1;
+      return shared ? sharedRecord(cached) : JSON.parse(cached.json);
+    }
+    CACHE_STATS.misses += 1;
     const text = await readOptional(absolute);
     if (text === null) return null;
     const value = parseStoredJson(text, rel(absolute));
     checkIdentity(absolute, value, id, folderType);
-    return validateStored(absolute, value, validate);
+    const valid = validateStored(absolute, value, validate);
+    // Stat was taken before the read: if the file changed in between, the next stat differs and it is read again.
+    const entry = rememberRecord(absolute, info, kind, valid);
+    return shared ? sharedRecord(entry) : valid;
   }
 
   function requireExpectedVersion(expectedVersion) {
@@ -287,8 +418,27 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
       });
     }
     const text = stableStringify(candidate);
-    await persistAtomically(pathFor(candidate.id), text);
+    const path = pathFor(candidate.id);
+    await persistAtomically(path, text);
+    FOLDER_SNAPSHOTS.delete(dirname(path));
+    await rememberWritten(path, text, validate, validate === validateItem ? candidate.type : undefined);
     return JSON.parse(text);
+  }
+
+  // Keeps the record just written in the read cache, so the next list does not open it again. Writes run under
+  // the store lock; the size check skips caching if anything else replaced the file in the meantime.
+  async function rememberWritten(path, text, validate, folderType) {
+    try {
+      const info = await stat(path);
+      if (info.size !== Buffer.byteLength(text, "utf8")) return;
+      rememberRecord(path, info, `${validate.name}:${folderType ?? ""}`, validate(JSON.parse(text)));
+      // stableStringify writes LF only, so this equals the hash revision() computes from the file.
+      const hash = sha256Hex(Buffer.from(text, "utf8"));
+      if (HASH_CACHE.size >= RECORD_CACHE_LIMIT) HASH_CACHE.delete(HASH_CACHE.keys().next().value);
+      HASH_CACHE.set(path, { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, ino: info.ino, hash });
+    } catch {
+      // The cache is an optimisation; a failed stat only means the next read opens the file.
+    }
   }
 
   // ---------- items ----------
@@ -305,19 +455,64 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     return item;
   }
 
-  async function readFolder(directory, prefixCheck, validate, folderType) {
+  // The folder's mtime and the audit log's size and mtime, checked before a snapshot is reused; null when the
+  // folder does not exist.
+  async function folderSentinel(directory) {
+    try {
+      const folder = await stat(directory);
+      const audit = await stat(paths.auditFile).catch((error) => {
+        if (error.code === "ENOENT") return { size: -1, mtimeMs: -1 };
+        throw error;
+      });
+      return { folderMtimeMs: folder.mtimeMs, auditSize: audit.size, auditMtimeMs: audit.mtimeMs };
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
+  async function readFolder(directory, prefixCheck, validate, folderType, shared = false, seen = null) {
+    const kind = `${validate.name}:${folderType ?? ""}`;
+    const watched = shared ? WATCHED.get(specDir) : undefined;
+    const state = watched ? folderState(watched, directory) : null;
+    const sentinel = state?.healthy ? await folderSentinel(directory) : null;
+    if (sentinel) {
+      const snapshot = FOLDER_SNAPSHOTS.get(directory);
+      if (snapshot && snapshot.kind === kind && snapshot.state === state && snapshot.generation === state.generation &&
+          Date.now() - snapshot.takenAt < watched.maxAgeMs && snapshot.folderMtimeMs === sentinel.folderMtimeMs &&
+          snapshot.auditSize === sentinel.auditSize && snapshot.auditMtimeMs === sentinel.auditMtimeMs) {
+        CACHE_STATS.snapshotHits += 1;
+        if (seen) for (const [path, info] of snapshot.stats) seen.set(path, info);
+        return [...snapshot.records];
+      }
+    }
+    // Noted before the read: a watcher event during the read leaves the stored snapshot stale at once.
+    const generation = state?.generation;
+    const takenAt = Date.now();
+    const collected = sentinel ? new Map() : seen;
     const names = await listJsonFiles(directory);
-    return mapLimit(names, LIST_CONCURRENCY, async (name) => {
-      const absolute = join(directory, name);
+    // String concatenation, not join(): the names come from readdir, and join() cost ~15% of a warm 30k-file scan.
+    const base = directory.endsWith(sep) ? directory : directory + sep;
+    const records = await mapLimit(names, LIST_CONCURRENCY, async (name) => {
+      const absolute = base + name;
       const id = name.slice(0, -".json".length);
       const parsed = parseId(id);
       if (!parsed || !prefixCheck(parsed)) throw corrupt(absolute, "invalid file name");
       if (folderType && parsed.type !== folderType) throw corrupt(absolute, "type folder mismatch");
-      return readRecord(absolute, id, validate, folderType);
+      return readRecord(absolute, id, validate, folderType, shared, collected);
     });
+    if (sentinel) {
+      FOLDER_SNAPSHOTS.set(directory, { kind, state, generation, takenAt, records, stats: collected, ...sentinel });
+      if (seen) for (const [path, info] of collected) seen.set(path, info);
+      return [...records];
+    }
+    return records;
   }
 
-  async function listItems({ type, status, source, tag } = {}) {
+  // { shared: true } returns frozen records shared with other readers (see sharedRecord); for read-only callers.
+  // { stats: Map } collects each file's stat, so revision({ stats }) can describe the same file states without a
+  // second stat per file (impact and context read every record and the revision in one call).
+  async function listItems({ type, status, source, tag } = {}, { shared = false, stats = null } = {}) {
     if (type !== undefined && !ITEM_TYPES.includes(type)) {
       throw new SpecError("VALIDATION_FAILED", `Unknown item type ${type}`, {
         fields: [{ path: "type", rule: "enum", message: "must be a known item type" }]
@@ -327,7 +522,7 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     const folders = (type ? [type] : [...ITEM_TYPES]).sort();
     const items = [];
     for (const folder of folders) {
-      const records = await readFolder(join(paths.itemsDir, folder), isItemPrefix, validateItem, folder);
+      const records = await readFolder(join(paths.itemsDir, folder), isItemPrefix, validateItem, folder, shared, stats);
       records.sort((a, b) => compareIds(a.id, b.id));
       items.push(...records);
     }
@@ -362,9 +557,9 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     return link;
   }
 
-  async function listLinks({ from, to, type, status } = {}) {
+  async function listLinks({ from, to, type, status } = {}, { shared = false, stats = null } = {}) {
     await requireInitialized();
-    const links = await readFolder(paths.linksDir, isLink, validateLink);
+    const links = await readFolder(paths.linksDir, isLink, validateLink, undefined, shared, stats);
     return links
       .filter((link) =>
         (from === undefined || link.from === from) &&
@@ -381,6 +576,7 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
   async function removeLink(id) {
     const link = await readLink(id);
     await rm(linkPath(id));
+    FOLDER_SNAPSHOTS.delete(paths.linksDir);
     return link;
   }
 
@@ -401,9 +597,9 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
     return changeset;
   }
 
-  async function listChangesets({ status } = {}) {
+  async function listChangesets({ status } = {}, { shared = false, stats = null } = {}) {
     await requireInitialized();
-    const changesets = await readFolder(paths.changesetsDir, isChangeset, validateChangeset);
+    const changesets = await readFolder(paths.changesetsDir, isChangeset, validateChangeset, undefined, shared, stats);
     return changesets
       .filter((changeset) => status === undefined || changeset.status === status)
       .sort((a, b) => compareIds(a.id, b.id));
@@ -512,7 +708,8 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
 
   // ---------- revision ----------
 
-  async function revision() {
+  // stats: optional Map from list*({}, { stats }) of the same call; files it holds are not stat'ed again.
+  async function revision({ stats = null } = {}) {
     await readProject();
     const files = [
       "project.json",
@@ -521,9 +718,17 @@ export function createSpecStore({ root, clock = () => new Date(), lockStaleMs, l
       ...(await walkFiles(paths.changesetsDir, "changesets", []))
     ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const lines = await mapLimit(files, LIST_CONCURRENCY, async (file) => {
-      const bytes = await readFile(join(specDir, ...file.split("/")));
+      const absolute = specDir + sep + file.split("/").join(sep);
+      // Same reuse rule as the record cache: an unchanged size, mtime, ctime and inode keep the hash.
+      const info = stats?.get(absolute) ?? await stat(absolute);
+      const cached = HASH_CACHE.get(absolute);
+      if (cached && sameFile(cached, info)) return `${file}\t${cached.hash}\n`;
+      const bytes = await readFile(absolute);
       const normalized = Buffer.from(bytes.toString("latin1").replace(/\r\n/g, "\n"), "latin1");
-      return `${file}\t${sha256Hex(normalized)}\n`;
+      const hash = sha256Hex(normalized);
+      if (HASH_CACHE.size >= RECORD_CACHE_LIMIT) HASH_CACHE.delete(HASH_CACHE.keys().next().value);
+      HASH_CACHE.set(absolute, { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, ino: info.ino, hash });
+      return `${file}\t${hash}\n`;
     });
     return `sha256:${sha256Hex(lines.join(""))}`;
   }

@@ -65,6 +65,14 @@ async function walk(root, current, files, state, limits) {
     throw error;
   }
   entries.sort((left, right) => compareText(left.name, right.name));
+  // Start the stats of this directory's supported files together and use them in walk order: one at a time they
+  // cost a thread-pool round trip each (~1.4 s for 12,000 files, spec 019 benchmark). Each result is settled into
+  // { metadata } or { error } so a stat that is never used (file cap reached) cannot become an unhandled rejection.
+  const stats = new Map();
+  for (const entry of entries) {
+    if (ignoredDirectories.has(entry.name) || entry.isDirectory() || !entry.isFile() || !isSupportedName(entry.name)) continue;
+    stats.set(entry, stat(join(current, entry.name)).then((metadata) => ({ metadata }), (error) => ({ error })));
+  }
   for (const entry of entries) {
     if (ignoredDirectories.has(entry.name)) continue;
     const absolute = join(current, entry.name);
@@ -77,7 +85,8 @@ async function walk(root, current, files, state, limits) {
       state.truncated = true;
       return;
     }
-    const metadata = await stat(absolute);
+    const { metadata, error } = await stats.get(entry);
+    if (error) throw error;
     if (metadata.size > limits.maxFileBytes) continue;
     files.push({
       path: relative(root, absolute).split(sep).join("/"),

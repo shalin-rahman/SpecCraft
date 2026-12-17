@@ -56,9 +56,25 @@ export function typeForId(id) {
   return parseId(id)?.type ?? null;
 }
 
+// Sorting thousands of items calls compareIds tens of thousands of times; parsing each ID once keeps it cheap.
+const SORT_KEYS = new Map();
+const SORT_KEY_LIMIT = 200_000;
+
+function sortKey(id) {
+  if (typeof id !== "string") return null;
+  let key = SORT_KEYS.get(id);
+  if (key === undefined) {
+    const parsed = parseId(id);
+    key = parsed ? { prefix: parsed.prefix, n: parsed.n } : null;
+    if (SORT_KEYS.size >= SORT_KEY_LIMIT) SORT_KEYS.clear();
+    SORT_KEYS.set(id, key);
+  }
+  return key;
+}
+
 export function compareIds(a, b) {
-  const left = parseId(a);
-  const right = parseId(b);
+  const left = sortKey(a);
+  const right = sortKey(b);
   if (!left || !right) return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
   if (left.prefix !== right.prefix) return left.prefix < right.prefix ? -1 : 1;
   return left.n - right.n;

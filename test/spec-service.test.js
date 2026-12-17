@@ -89,6 +89,33 @@ describe("core", () => {
     assert.equal(second.nextCursor, null);
   });
 
+  // Read methods scan the store with frozen shared records (spec-store listItems { shared: true }); what they
+  // return must still be the caller's own, writable data.
+  test("read results are writable copies of shared records", async () => {
+    const { human } = await setup();
+    const frozenPath = (value, path = "") => {
+      if (value === null || typeof value !== "object") return null;
+      if (Object.isFrozen(value)) return path || "/";
+      for (const [key, child] of Object.entries(value)) {
+        const found = frozenPath(child, `${path}/${key}`);
+        if (found) return found;
+      }
+      return null;
+    };
+    const results = {
+      list: await human.listItems({ limit: 5 }),
+      item: await human.getItem("REQ-0001"),
+      trace: await human.trace("REQ-0001"),
+      impact: await human.impact({ id: "REQ-0001" }),
+      context: await human.buildContext({ target: "REQ-0001", budget: 4000 })
+    };
+    for (const [name, result] of Object.entries(results)) assert.equal(frozenPath(result), null, name);
+    results.list.items[0].title = "changed by the caller";
+    results.item.links.outgoing[0].type = "changed";
+    assert.notEqual((await human.listItems({ limit: 5 })).items[0].title, "changed by the caller");
+    assert.notEqual((await human.getItem("REQ-0001")).links.outgoing[0].type, "changed");
+  });
+
   test("getItem type mismatch", async () => {
     const { human } = await setup();
     await rejectsWith(human.getItem("REQ-0001", { type: "rule" }), "NOT_FOUND");

@@ -26,6 +26,8 @@ node bin/speccraft.js serve
 
 `serve` works on the `.spec/` store found from the working directory (or `--root`) and binds to `127.0.0.1:8787` by default; use `--host` and `--port`, or `SPECCRAFT_HOST`, `SPECCRAFT_PORT` and `PORT`. `npm run platform` starts the same server with the root from `SPECCRAFT_ROOT` or the working directory. The server will not bind to a non-loopback host until an actor has a token. The service does not execute scanned code.
 
+`serve` and `mcp` watch the `.spec/` folders, so repeated reads can skip checking each store file. SpecCraft writes from any process are seen on the next read. A file edited in place by hand is seen once the operating system reports the change, and after 5 seconds at most. Set `SPECCRAFT_STORE_WATCH=0` to turn watching off, for example on a network drive where file events are unreliable; every read then checks every file (see [spec 020](../specs/020-store-read-snapshots/spec.md)).
+
 In a second terminal, call it with the printed token:
 
 ```powershell

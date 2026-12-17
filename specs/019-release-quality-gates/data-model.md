@@ -13,6 +13,7 @@ From product scope §8 (performance and quality targets). The 1k run on PRs uses
 | `mcpP95Ms` | p95 of 200 `tools/call` requests to `spec-requirement-get` and `spec-search` against a spawned `node bin/speccraft.js mcp` | < 500 | < 500 |
 | `contextMs` | max of 50 `buildContext({ target, budget: 4000 })` calls | < 2000 | < 2000 |
 | `contextOverBudget` | count of the 50 calls where `estimatedTokens > budget` | 0 | 0 |
+| `storeWriteListMs` | write 1,000 requirements to a fresh store in batches of 50, then `listItems()` (spec 008 SC-002, moved here from `npm test` on 2026-12-17) | < 2000 | < 2000 |
 
 p95 is the value at index `ceil(0.95 * n) - 1` of the sorted samples.
 
@@ -27,7 +28,7 @@ p95 is the value at index `ceil(0.95 * n) - 1` of the sorted samples.
   "seed": 42,
   "startedAt": "2026-11-27T03:00:00Z",
   "environment": { "os": "linux", "cpu": "…", "cores": 4, "memoryMb": 16384, "node": "22.11.0" },
-  "metrics": { "scanFullMs": 41234, "scanPeakRssMb": 612, "incrementalSyncMs": 1830, "readP95Ms": 12, "mcpP95Ms": 38, "contextMs": 410, "contextOverBudget": 0 },
+  "metrics": { "scanFullMs": 41234, "scanPeakRssMb": 612, "incrementalSyncMs": 1830, "readP95Ms": 12, "mcpP95Ms": 38, "contextMs": 410, "contextOverBudget": 0, "storeWriteListMs": 1010 },
   "raw": { "repositoryBenchmark": { "files": 10000, "nodes": 85321, "durationMs": 30211 } },
   "verdicts": { "scanFullMs": "pass", "…": "pass" },
   "pass": true

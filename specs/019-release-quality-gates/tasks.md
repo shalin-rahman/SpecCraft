@@ -36,12 +36,15 @@
   - `file mix is 70 20 10 within one file`
   - `every 5th source file has a test file`
   - `generated store has files/20 approved requirements`
-- [ ] T013 [US2] Create `benchmarks/run.js` with `--scale` (default 1000) and the metrics and thresholds in data-model.md. Export `p95(samples)` and `judge(metrics, scale)`. Tests:
+- [x] T013 [US2] Create `benchmarks/run.js` with `--scale` (default 1000) and the metrics and thresholds in data-model.md. Export `p95(samples)` and `judge(metrics, scale)`. Tests:
   - `p95 of 1..100 is 95`
   - `p95 of one sample is that sample`
   - `judge fails scanFullMs above the 1k gate`
   - `judge fails contextOverBudget above zero`
   - `judge uses 10k targets when scale is 10000`
+  - Done 2026-12-17: `benchmarks/run.js`, `npm run bench`, tests in `test/benchmark-run.test.js` (the five above, plus `judge gates storeWriteListMs at 2000 on both scales and flags missing metrics` and `measureStoreWriteList writes and lists the items`). Added metric `storeWriteListMs` for spec 008 SC-002. A scale below 10,000 uses the 1k gate. The runner regenerates the fixture on each run.
+  - The first 1k run on Windows (Node 26) failed four gates: `scanFullMs` 10748, `incrementalSyncMs` 3840, `readP95Ms` 573.5, `mcpP95Ms` 625.8. Cause: sync writes one finding file per undocumented symbol (3,031 at 1k files), and every unfiltered `listItems`, `search`, `trace` and `revision()` opened all of them. Fixes: a process-wide cache of parsed records and of file hashes in `src/spec-store.js`, reused only while a file's size, mtime, ctime and inode are unchanged and filled on write; parallel creates (16 at a time) before the in-order updates in `mutate` (`src/spec-service.js`); parsed-ID reuse in `compareIds` (`src/spec-schema.js`). After: `scanFullMs` 5133, `incrementalSyncMs` 1677, `readP95Ms` 126.8, `mcpP95Ms` 228.1, `contextMs` 437, `storeWriteListMs` 1003; all eight pass. Tests: three `record cache` tests in `test/spec-store.test.js`.
+  - Watch at 10k: finding count grows with code size (about 30,000 files expected), and each unfiltered read still stats every file. Not run yet (T014).
 - [ ] T014 [US2] Run `npm run bench -- --scale 1000` and `--scale 10000` locally. Commit the 10k result as `benchmarks/results/baseline-10000.json`.
 
 ## Phase 4: Quality scoring (US3)

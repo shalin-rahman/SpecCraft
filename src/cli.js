@@ -16,6 +16,7 @@ import { redactSecrets } from "./redaction.js";
 import { FINDINGS_EXIT_CODE, SpecError, isSpecError } from "./spec-errors.js";
 import { parseId } from "./spec-schema.js";
 import { createSpecService } from "./spec-service.js";
+import { watchStore } from "./spec-store.js";
 
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const INPUT_LIMIT = 1024 * 1024;
@@ -692,7 +693,15 @@ async function runCommand(rawArgv, io, out, err) {
   }
 
   // serve and mcp pick their actor per request or per session (spec 011), so no CLI actor is resolved for them.
-  if (command.longRunning) return { code: await command.run({ root, values, io, err }) };
+  // They also watch the store folders, so repeated reads reuse folder snapshots (specs/020-store-read-snapshots).
+  if (command.longRunning) {
+    const watcher = io.env.SPECCRAFT_STORE_WATCH === "0" ? null : watchStore(root);
+    try {
+      return { code: await command.run({ root, values, io, err }) };
+    } finally {
+      watcher?.close();
+    }
+  }
 
   // On token commands --actor names the token's actor; the person running is resolved without it (contract §5.1).
   const actorFlag = command.tokenCommand ? undefined : values.actor;

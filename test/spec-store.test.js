@@ -1,10 +1,12 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { EventEmitter } from "node:events";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createSpecStore } from "../src/spec-store.js";
+import { createSpecStore, recordCacheStats, watchStore } from "../src/spec-store.js";
+import { stableStringify } from "../src/stable-json.js";
 import { validateItem } from "../src/spec-schema.js";
 
 const FIXTURE_ROOT = fileURLToPath(new URL("./fixtures/membership-app", import.meta.url));
@@ -326,18 +328,258 @@ test("CRLF file is read", async () => {
   assert.ok(!(await readFile(file, "utf8")).includes("\r"));
 });
 
-test("list 1000 items", { skip: process.env.CI_SLOW === "1" }, async () => {
+// SC-002's 2 s limit is measured by `npm run bench` (metric storeWriteListMs), not here: wall-clock limits fail
+// at random while test files run in parallel. This test keeps the correctness part.
+test("list 1000 items", async () => {
   const { store } = await freshStore();
-  const started = Date.now();
   const ids = Array.from({ length: 1000 }, (_, index) => `REQ-${String(index + 1).padStart(4, "0")}`);
   for (let index = 0; index < ids.length; index += 50) {
     await Promise.all(ids.slice(index, index + 50).map((id) => store.writeItem({ item: requirement(id), expectedVersion: 0 })));
   }
   const items = await store.listItems();
-  const elapsed = Date.now() - started;
   assert.equal(items.length, 1000);
   assert.equal(items[999].id, "REQ-1000");
-  assert.ok(elapsed < 2000, `took ${elapsed} ms`);
+});
+
+test("record cache: a changed file is read again and callers get their own copies", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  const file = join(root, ".spec", "items", "requirement", "REQ-0001.json");
+  const first = await store.readItem("REQ-0001");
+  first.title = "changed by the caller";
+  first.tags.push("x");
+  const second = await store.readItem("REQ-0001");
+  assert.equal(second.title, "Requirement REQ-0001");
+  assert.deepEqual(second.tags, []);
+  // An in-place edit of the same length, as an editor would save it.
+  const text = await readFile(file, "utf8");
+  const edited = text.replace("Requirement REQ-0001", "Requirement REQ-000X");
+  assert.equal(edited.length, text.length);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await writeFile(file, edited);
+  assert.equal((await store.readItem("REQ-0001")).title, "Requirement REQ-000X");
+  assert.equal((await store.listItems({ type: "requirement" }))[0].title, "Requirement REQ-000X");
+});
+
+test("record cache: a corrupt edit is still reported and a deleted file is gone", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  await store.writeItem({ item: requirement("REQ-0002"), expectedVersion: 0 });
+  await store.listItems();
+  const file = join(root, ".spec", "items", "requirement", "REQ-0001.json");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await writeFile(file, "{ not json");
+  await assert.rejects(store.readItem("REQ-0001"), (error) => error.code === "STORE_CORRUPT");
+  await rm(file);
+  assert.deepEqual((await store.listItems()).map((item) => item.id), ["REQ-0002"]);
+  await assert.rejects(store.readItem("REQ-0001"), (error) => error.code === "NOT_FOUND");
+});
+
+test("record cache: revision is the same with a warm or a cleared cache", async () => {
+  const { clearRecordCache, recordCacheStats } = await import("../src/spec-store.js");
+  const { store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  await store.writeItem({ item: requirement("REQ-0002"), expectedVersion: 0 });
+  const warm = await store.revision();
+  clearRecordCache();
+  assert.equal(await store.revision(), warm);
+  await store.listItems();
+  const before = recordCacheStats();
+  await store.listItems();
+  assert.equal(recordCacheStats().hits - before.hits, 2);
+  assert.equal(recordCacheStats().misses - before.misses, 0);
+  // Changing a file changes the revision even with a warm cache.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await store.writeItem({ item: requirement("REQ-0002", { title: "Retitled" }), expectedVersion: 1 });
+  assert.notEqual(await store.revision(), warm);
+});
+
+test("record cache: shared reads are frozen and never leak into copies", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  await store.writeLink({ link: link("LINK-0001"), expectedVersion: 0 });
+  const [shared] = await store.listItems({}, { shared: true });
+  assert.ok(Object.isFrozen(shared) && Object.isFrozen(shared.tags));
+  assert.throws(() => { shared.title = "changed"; }, TypeError);
+  assert.throws(() => { shared.tags.push("x"); }, TypeError);
+  // Shared readers get the same object; ordinary readers still get their own, writable copy.
+  assert.equal((await store.listItems({}, { shared: true }))[0], shared);
+  const copy = (await store.listItems())[0];
+  assert.ok(!Object.isFrozen(copy));
+  copy.title = "changed by the caller";
+  assert.equal((await store.listItems({}, { shared: true }))[0].title, "Requirement REQ-0001");
+  assert.ok(Object.isFrozen((await store.listLinks({}, { shared: true }))[0]));
+  // An edit on disk replaces the shared record too.
+  const file = join(root, ".spec", "items", "requirement", "REQ-0001.json");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await writeFile(file, (await readFile(file, "utf8")).replace("Requirement REQ-0001", "Requirement REQ-000X"));
+  assert.equal((await store.listItems({}, { shared: true }))[0].title, "Requirement REQ-000X");
+});
+
+test("record cache: revision from collected stats equals a fresh revision", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  await store.writeLink({ link: link("LINK-0001"), expectedVersion: 0 });
+  // A stray file the listings skip is still part of the revision.
+  await writeFile(join(root, ".spec", "items", "requirement", "notes.txt"), "kept");
+  const stats = new Map();
+  await store.listItems({}, { shared: true, stats });
+  await store.listLinks({}, { shared: true, stats });
+  assert.equal(stats.size, 2);
+  assert.equal(await store.revision({ stats }), await store.revision());
+});
+
+// ---------- spec 020 read snapshots ----------
+
+class FakeWatcher extends EventEmitter {
+  closed = false;
+  close() { this.closed = true; }
+}
+
+// watchStore with watchers the test controls; `watchers` maps each folder to its fake.
+function fakeWatch(root, options = {}) {
+  const watchers = new Map();
+  const handle = watchStore(root, { ...options, watchImpl: (directory) => {
+    const watcher = new FakeWatcher();
+    watchers.set(directory, watcher);
+    return watcher;
+  } });
+  return { handle, watchers };
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sharedTitles = async (store) => (await store.listItems({ type: "requirement" }, { shared: true })).map((item) => item.title);
+
+async function editInPlace(root, id, from, to) {
+  const file = join(root, ".spec", "items", "requirement", `${id}.json`);
+  const text = await readFile(file, "utf8");
+  await pause(20);
+  await writeFile(file, text.replace(from, to));
+}
+
+test("snapshot: repeated shared reads skip per-file checks", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  await store.writeItem({ item: requirement("REQ-0002"), expectedVersion: 0 });
+  const { handle } = fakeWatch(root);
+  try {
+    await sharedTitles(store);
+    const before = recordCacheStats();
+    assert.deepEqual(await sharedTitles(store), ["Requirement REQ-0001", "Requirement REQ-0002"]);
+    const after = recordCacheStats();
+    assert.equal(after.snapshotHits - before.snapshotHits, 1);
+    assert.equal(after.hits - before.hits, 0);
+    assert.equal(after.misses - before.misses, 0);
+    // The stats a snapshot returns keep revision({ stats }) equal to a fresh revision.
+    const stats = new Map();
+    await store.listItems({ type: "requirement" }, { shared: true, stats });
+    assert.equal(stats.size, 2);
+    assert.equal(await store.revision({ stats }), await store.revision());
+  } finally {
+    handle.close();
+  }
+});
+
+test("snapshot: a write by another store is seen at once", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  const { handle } = fakeWatch(root, { maxAgeMs: 60_000 });
+  try {
+    await sharedTitles(store);
+    // Another store in this process: its write drops the folder snapshot.
+    await createSpecStore({ root, clock }).writeItem({ item: requirement("REQ-0002"), expectedVersion: 0 });
+    assert.equal((await sharedTitles(store)).length, 2);
+    // Another process: no event arrives here, but the rename into the folder changes the folder's mtime.
+    await sharedTitles(store);
+    const folder = join(root, ".spec", "items", "requirement");
+    const temporary = join(folder, "REQ-0003.json.other-process.tmp");
+    await pause(20);
+    await writeFile(temporary, stableStringify({ ...requirement("REQ-0003"), version: 1 }));
+    await rename(temporary, join(folder, "REQ-0003.json"));
+    assert.deepEqual((await sharedTitles(store)).at(-1), "Requirement REQ-0003");
+  } finally {
+    handle.close();
+  }
+});
+
+test("snapshot: an in-place edit is seen after the watcher event", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  // Real fs.watch; the 3 s wait is below the 5 s maxAgeMs, so only the event can make the edit visible.
+  const handle = watchStore(root);
+  try {
+    await sharedTitles(store);
+    await sharedTitles(store);
+    await editInPlace(root, "REQ-0001", "Requirement REQ-0001", "Requirement REQ-000X");
+    const deadline = Date.now() + 3000;
+    let titles = await sharedTitles(store);
+    while (titles[0] !== "Requirement REQ-000X" && Date.now() < deadline) {
+      await pause(25);
+      titles = await sharedTitles(store);
+    }
+    assert.deepEqual(titles, ["Requirement REQ-000X"]);
+  } finally {
+    handle.close();
+  }
+});
+
+test("snapshot: a missed event is covered by maxAgeMs", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  const { handle } = fakeWatch(root, { maxAgeMs: 100 });
+  try {
+    await sharedTitles(store);
+    await editInPlace(root, "REQ-0001", "Requirement REQ-0001", "Requirement REQ-000X");
+    await pause(150);
+    assert.deepEqual(await sharedTitles(store), ["Requirement REQ-000X"]);
+  } finally {
+    handle.close();
+  }
+});
+
+test("snapshot: a watcher error falls back to per-file checks", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  const { handle, watchers } = fakeWatch(root, { maxAgeMs: 60_000 });
+  try {
+    await sharedTitles(store);
+    const watcher = watchers.get(join(root, ".spec", "items", "requirement"));
+    watcher.emit("error", new Error("overflow"));
+    assert.equal(watcher.closed, true);
+    await editInPlace(root, "REQ-0001", "Requirement REQ-0001", "Requirement REQ-000X");
+    const before = recordCacheStats().snapshotHits;
+    assert.deepEqual(await sharedTitles(store), ["Requirement REQ-000X"]);
+    assert.equal(recordCacheStats().snapshotHits, before);
+  } finally {
+    handle.close();
+  }
+});
+
+test("snapshot: close stops snapshot use", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  const { handle, watchers } = fakeWatch(root, { maxAgeMs: 60_000 });
+  await sharedTitles(store);
+  handle.close();
+  assert.ok([...watchers.values()].every((watcher) => watcher.closed));
+  const before = recordCacheStats().snapshotHits;
+  await sharedTitles(store);
+  assert.equal(recordCacheStats().snapshotHits, before);
+});
+
+test("snapshot: unshared reads never use a snapshot", async () => {
+  const { root, store } = await freshStore();
+  await store.writeItem({ item: requirement("REQ-0001"), expectedVersion: 0 });
+  const { handle } = fakeWatch(root, { maxAgeMs: 60_000 });
+  try {
+    await store.listItems({ type: "requirement" });
+    const before = recordCacheStats().snapshotHits;
+    const [copy] = await store.listItems({ type: "requirement" });
+    assert.ok(!Object.isFrozen(copy));
+    assert.equal(recordCacheStats().snapshotHits, before);
+  } finally {
+    handle.close();
+  }
 });
 
 // ---------- T007 links, change sets, cache, revision ----------

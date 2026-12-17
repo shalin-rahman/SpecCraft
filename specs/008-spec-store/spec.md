@@ -52,6 +52,7 @@ A lead checks that nobody edited the audit log by hand.
 - **FR-012**: The schema module MUST export the enums and validators named in [data-model.md](data-model.md) and reject unknown top-level fields with rule `unknown`.
 - **FR-013**: The store MUST NOT add any npm dependency and MUST NOT read or write outside `<root>/.spec/` and `<root>/.gitignore`.
 - **FR-014**: Existing exports of `src/spec-model.js`, `src/knowledge-graph.js` and `src/file-stores.js` MUST keep their current behavior. The store is new code beside them.
+- **FR-015** (added 2026-12-17, spec 019 benchmark): Reads MAY serve a record from a process-wide cache only while the file's size, mtime, ctime and inode are unchanged. Read-only callers may pass `{ shared: true }` to `listItems`, `listLinks` and `listChangesets` and get deep-frozen records shared between callers. In processes that call `watchStore` (`speccraft mcp`, `speccraft serve`), shared reads may reuse a whole folder without checking each file, under the rules in [spec 020](../020-store-read-snapshots/spec.md): an in-place edit is then seen once the operating system reports it, or after 5 s at most.
 
 ## Edge Cases
 
@@ -69,5 +70,5 @@ A lead checks that nobody edited the audit log by hand.
 ## Success Criteria
 
 - **SC-001**: AC-01, AC-02, AC-10 (store part) and AC-14 in the product scope pass in `test/spec-store.test.js`.
-- **SC-002**: Writing 1,000 items and listing them takes under 2 s on the reference laptop (checked in `test/spec-store.test.js` "list 1000 items", skipped when `CI_SLOW=1`).
+- **SC-002**: Writing 1,000 items and listing them takes under 2 s on the reference laptop. Measured by `npm run bench` as metric `storeWriteListMs` (spec 019 data model) since 2026-12-17; `test/spec-store.test.js` "list 1000 items" keeps only the correctness check, because a wall-clock limit failed at random while test files ran in parallel.
 - **SC-003**: `npm test` passes with the existing tests unchanged (51 when this spec was implemented on 2026-12-16; the draft counted 44 before later specs added tests).
