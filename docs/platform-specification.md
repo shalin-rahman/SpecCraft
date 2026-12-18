@@ -93,7 +93,7 @@ The HTTP routes and the MCP tools are defined in [http-routes.md](../specs/011-m
 
 | Area | Routes |
 | --- | --- |
-| System | `GET /api/health` (no token), `GET /api/whoami`, `GET /api/project`, `POST /api/init`, `GET /api/doctor`, `GET /api/audit`, `GET /api/providers/health`, `POST /api/providers/complete` |
+| System | `GET /api/health` (no token), `GET /api/whoami`, `GET /api/project`, `GET /api/doctor`, `GET /api/audit`, `GET /api/providers/health`, `POST /api/providers/complete` |
 | Items | `GET /api/search`, `GET`/`POST /api/items`, `GET`/`PATCH /api/items/:id`, `POST /api/items/:id/transition`, `POST /api/items/:id/reviews` |
 | Links and analysis | `GET`/`POST /api/links`, `DELETE /api/links/:id`, `GET /api/trace/:id`, `GET /api/impact/:id`, `POST /api/impact`, `POST /api/context` |
 | Review and code | `POST /api/review`, `GET /api/findings`, `POST /api/findings/:id/resolve`, `POST /api/reverse`, `POST /api/sync`, `POST /api/verify` |

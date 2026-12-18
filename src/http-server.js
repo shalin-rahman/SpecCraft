@@ -189,7 +189,7 @@ export function createHttpServer({
     let actor = null;
     if (route.auth) {
       const token = parseBearer(request.headers.authorization);
-      const entry = token ? await findActorByToken(repositoryRoot, token) : null;
+      const entry = token ? await findActorByToken(repositoryRoot, token, { now: clock ? clock() : new Date() }) : null;
       if (!entry) {
         request.resume();
         return sendError(response, new SpecError("AUTH_REQUIRED", "A valid Bearer token is required", {}));

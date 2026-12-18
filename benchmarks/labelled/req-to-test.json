@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "problem": "req-to-test",
+  "description": "Which test file verifies each approved requirement (evaluation problem 5). Keys name the test file, because test node IDs fail CODE_REF_PATTERN (spec 014 plan, decision 9).",
+  "fixture": "benchmarks/fixtures/library-app",
+  "metric": "link",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "test-001",
+      "input": {
+        "id": "REQ-0001"
+      },
+      "expected": [
+        "REQ-0001->code:test/loans.test.js"
+      ],
+      "notes": "approved verified-by link"
+    },
+    {
+      "id": "test-002",
+      "input": {
+        "id": "REQ-0002"
+      },
+      "expected": [
+        "REQ-0002->code:test/loans.test.js"
+      ],
+      "notes": "approved verified-by link"
+    },
+    {
+      "id": "test-003",
+      "input": {
+        "id": "REQ-0003"
+      },
+      "expected": [
+        "REQ-0003->code:test/loans.test.js"
+      ],
+      "notes": "no link, but 'allows two renewals and refuses the third' tests it"
+    },
+    {
+      "id": "test-004",
+      "input": {
+        "id": "REQ-0004"
+      },
+      "expected": [
+        "REQ-0004->code:test/fines.test.js"
+      ],
+      "notes": "approved verified-by link"
+    },
+    {
+      "id": "test-005",
+      "input": {
+        "id": "REQ-0005"
+      },
+      "expected": [],
+      "notes": "negative: no test pays a fine"
+    },
+    {
+      "id": "test-006",
+      "input": {
+        "id": "REQ-0006"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-007",
+      "input": {
+        "id": "REQ-0007"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-008",
+      "input": {
+        "id": "REQ-0008"
+      },
+      "expected": [],
+      "notes": "negative: returnBook has no test"
+    },
+    {
+      "id": "test-009",
+      "input": {
+        "id": "REQ-0009"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-010",
+      "input": {
+        "id": "REQ-0010"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-011",
+      "input": {
+        "id": "REQ-0011"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-012",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0001"
+      },
+      "expected": [
+        "REQ-0001->code:test/membership.test.js"
+      ],
+      "notes": "approved verified-by link"
+    },
+    {
+      "id": "test-013",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0002"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-014",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0003"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-015",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0004"
+      },
+      "expected": [],
+      "notes": "negative"
+    },
+    {
+      "id": "test-016",
+      "input": {
+        "id": "REQ-0012"
+      },
+      "expected": [],
+      "notes": "negative: no test cancels a reservation"
+    },
+    {
+      "id": "test-017",
+      "input": {
+        "id": "REQ-0013"
+      },
+      "expected": [
+        "REQ-0013->code:test/fines.test.js"
+      ],
+      "notes": "no link, but 'caps the fine at 10 euros' tests it"
+    },
+    {
+      "id": "test-018",
+      "input": {
+        "id": "REQ-0014"
+      },
+      "expected": [
+        "REQ-0014->code:test/loans.test.js"
+      ],
+      "notes": "no link, but 'lends a book to an active member for 21 days' tests it"
+    },
+    {
+      "id": "test-019",
+      "input": {
+        "id": "REQ-0015"
+      },
+      "expected": [],
+      "notes": "negative: no test renews a reserved book"
+    },
+    {
+      "id": "test-020",
+      "input": {
+        "id": "REQ-0016"
+      },
+      "expected": [],
+      "notes": "negative: no test pays a fine"
+    }
+  ]
+}

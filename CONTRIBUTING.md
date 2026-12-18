@@ -4,7 +4,7 @@ Thanks for taking the time. This file covers how changes get into the repository
 
 ## Before you start
 
-- Node.js 20 or newer. Run `npm install`, then `npm test`. Setup details: [workspace setup](docs/workspace-setup.md).
+- Node.js 22 or newer. Run `npm install`, then `npm test`. Setup details: [workspace setup](docs/workspace-setup.md).
 - Check [open issues](https://github.com/shalin-rahman/SpecCraft/issues) and the [progress tracker](docs/progress-tracker.md) so you don't duplicate work in flight.
 - For anything larger than a small fix, open an issue first and describe the problem you want to solve.
 

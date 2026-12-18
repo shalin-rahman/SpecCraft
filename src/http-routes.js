@@ -48,10 +48,8 @@ export const ROUTES = Object.freeze([
   }), { auth: false }),
   route("GET", "/api/whoami", async ({ actor }) => ok({ actor: { id: actor.id, kind: actor.kind } })),
   route("GET", "/api/project", async ({ service }) => ok(await service.getProject())),
-  route("POST", "/api/init", async ({ service, body, mutation }) => {
-    const reply = await service.init(defined({ name: body.name }), mutation);
-    return { status: reply.result.created && !mutation.dryRun ? 201 : 200, body: reply };
-  }, { mutation: true }),
+  // No POST /api/init (D-43): a token needs an existing store, so the route could never create one.
+  // Stores are created with `speccraft init`.
   route("GET", "/api/doctor", async ({ service }) => ok(await service.doctor())),
   route("GET", "/api/audit", async ({ service, query }) => ok(await service.readAudit(defined({
     since: integer(query, "since"), target: text(query, "target"), limit: integer(query, "limit")

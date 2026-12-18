@@ -2,7 +2,7 @@
 
 **Feature Branch**: `019-release-quality-gates`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Partly implemented, 2026-12-18. Packaging, CI workflows, the network blocker, coverage and quality scoring are built. Still open: a person's review of the draft labelled sets (T018), a first CI run on GitHub, and the committed 10k baseline (T014). See [tasks.md](tasks.md)
 **Scope**: [product scope](../../docs/product-scope.md), §8 (performance and quality targets), requirement FR-022 and criteria AC-11, AC-16, AC-17
 
 ## User Scenarios & Testing

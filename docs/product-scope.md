@@ -59,20 +59,28 @@ Also in v1: a local web review UI, an optional bring-your-own LLM provider, an o
 
 Each row is one Spec Kit folder. "FR" is the Product Specification functional requirement it covers.
 
-| Spec | Capability | FR | Current state (2026-11-27) |
+| Spec | Capability | FR | Current state (rows 008–019 written 2026-11-27, updated where dated) |
 | --- | --- | --- | --- |
-| [008](../specs/008-spec-store/spec.md) | `.spec/` store: schema, IDs, file layout, audit, versions | FR-001, FR-004, FR-009, FR-021, FR-023 | Not started. In-memory `createSpecProject` and a single-file `ProjectRepository` exist |
-| [009](../specs/009-item-lifecycle/spec.md) | Lifecycle, reviews, change sets, clarifications, service layer | FR-002, FR-003, FR-004, FR-009, FR-020 | Partial. `transitionReviewState` enforces human approval and evidence on graph nodes only |
+| [008](../specs/008-spec-store/spec.md) | `.spec/` store: schema, IDs, file layout, audit, versions | FR-001, FR-004, FR-009, FR-021, FR-023 | Implemented 2026-12-16 |
+| [009](../specs/009-item-lifecycle/spec.md) | Lifecycle, reviews, change sets, clarifications, service layer | FR-002, FR-003, FR-004, FR-009, FR-020 | Implemented 2026-12-16 |
 | [010](../specs/010-cli/spec.md) | `speccraft` CLI | FR-001, FR-002, FR-017, FR-022, FR-023 | Done 2026-12-16 for the store, item and token commands (`src/cli.js`, `src/actor-tokens.js`, `bin/speccraft.js`). Engine commands are added by their owner specs |
-| [011](../specs/011-mcp-http-adapters/spec.md) | MCP stdio server and HTTP API over the service layer | FR-017, FR-019, FR-024 (single team) | Partial. HTTP server with scan routes; no MCP |
+| [011](../specs/011-mcp-http-adapters/spec.md) | MCP stdio server and HTTP API over the service layer | FR-017, FR-019, FR-024 (single team) | Implemented 2026-12-16; `POST /api/init` removed 2026-12-18 (D-43) |
 | [012](../specs/012-spec-review-findings/spec.md) | Spec review engine and findings | FR-003, FR-005, FR-006, FR-007, FR-008 | Done 2026-12-16 (`src/review-engine.js`, `src/findings.js`, `reviewSpec`/`listFindings`/`resolveFinding`, CLI `review`, `validate`, `findings`). Detection is word-based; precision against the 019 label sets is not measured yet. MCP and HTTP wiring waits for 011 |
 | [013](../specs/013-brownfield-candidates/spec.md) | Brownfield candidates with evidence | FR-011, FR-012 | Done 2026-12-16 (`src/evidence-provider.js`, `src/reverse-engineer.js`, `reverse` service method, CLI `reverse`). Route, exported-function, test and guard (`rule`) candidates, each with captured evidence; a rejection ends when the code behind it changes (amendment A1). Precision and recall against the 019 brownfield set and the 1k timing (SC-004) are not measured yet. HTTP wiring waits for 011 |
 | [014](../specs/014-spec-vs-code/spec.md) | Spec-vs-code comparison | FR-013, FR-014, FR-022 | Implemented 2026-12-16, pending owner confirmation of plan decisions 3 and 9 (`src/spec-graph.js`, `src/spec-vs-code.js`, `sync`/`verify` service methods, CLI `sync`, `verify`). Six classes and undocumented code from approved links, term matching, `contradicts` links, an inverted-guard pattern and evidence hashes; not semantic proof. Full scan each run (incremental is 016). Link precision and recall (SC-003) need the 019 label sets. MCP wiring waits for 011 |
 | [015](../specs/015-context-compiler/spec.md) | Token-budgeted context | FR-016 | Implemented 2026-12-16 (`src/context-compiler.js`, `src/token-estimate.js`, `buildContext`, CLI `context`). Approved links only, fixed weights, 10% margin, deterministic manifest. `/api/context` keeps the substring search until 011; the MCP tool waits for 011; the relevance set and timing bench wait for 019 |
 | [016](../specs/016-impact-incremental-sync/spec.md) | Impact analysis and incremental sync | FR-014, FR-015 | Implemented 2026-12-16 (`src/scan-cache.js`, `src/impact.js`, `impact`/`trace` service methods, CLI `impact`). Incremental sync through `.spec/.cache/scan.json`; impact over approved and proposed links plus parser edges, depth 4. MCP tools wait for 011; the labelled set, recall/precision and timing bench wait for 019 |
-| [017](../specs/017-speckit-agent-interop/spec.md) | Spec Kit import/export, agent instruction files | FR-018, FR-019 | Not started |
+| [017](../specs/017-speckit-agent-interop/spec.md) | Spec Kit import/export, agent instruction files | FR-018, FR-019 | Implemented 2026-12-18 |
 | [018](../specs/018-web-review-ui/spec.md) | Local web review UI | FR-002, FR-020 | Not started. `index.html` is a marketing page with a demo |
-| [019](../specs/019-release-quality-gates/spec.md) | npm package, CI, benchmarks, evaluation sets, coverage | FR-022, NFRs | Not started. 44 tests pass; no CI |
+| [019](../specs/019-release-quality-gates/spec.md) | npm package, CI, benchmarks, evaluation sets, coverage | FR-022, NFRs | Built 2026-12-18 apart from T014 (10k baseline, blocked by `contextMs`, spec 029), T018 (a person reviews the labels) and T022 (first CI run on a pushed branch) |
+| [020](../specs/020-store-read-snapshots/spec.md)–[022](../specs/022-paged-item-listing/spec.md) | Store read snapshots, faster incremental sync, paged item lists | NFRs | Implemented 2026-12-17; the 10k `contextMs` gate is still open (spec 029) |
+| [023](../specs/023-impact-fan-out/spec.md) | Limit impact fan-out (D-39) | FR-014 | Built 2026-12-18; impact precision 0.59 against 0.70 until the label review |
+| [024](../specs/024-context-suggested-code/spec.md) | Suggested code in context (D-40) | FR-016 | Built 2026-12-18; context relevance 0.86 |
+| [025](../specs/025-derived-sync-findings/spec.md) | Sync findings as derived state (D-41) | FR-013 | Drafted; two clarifications for the owner |
+| [026](../specs/026-token-expiry/spec.md) | Token expiry (D-49) | FR-024 | Built 2026-12-18 |
+| [027](../specs/027-collision-free-ids/spec.md) | Collision-free IDs and mergeable audit log (D-47) | FR-001, FR-021 | Drafted; ID form to decide |
+| [028](../specs/028-reverse-rank-cap/spec.md) | Ranked, capped and batched brownfield candidates (D-48) | FR-011, FR-012 | Drafted; limit and command to decide |
+| [029](../specs/029-context-build-cache/spec.md) | Context builds without a full rescan | FR-016, NFRs | Drafted |
 
 **Build order**: 008 → 009 → 010 → 012 → 013 → 014 → 016 → 015 → 011 → 017 → 018. Spec 019 runs alongside from the start (CI first, release last). The core comes before adapters and UI, as [review-feedback.md](review-feedback.md) asks: knowledge core first, thin adapters after.
 
@@ -89,7 +97,7 @@ Each criterion names the test that proves it. All run in `npm test` against the 
 | AC-05 | `speccraft review` on the fixture's `docs/requirements.md` reports at least: one vague-term finding, one missing-actor finding, one missing-acceptance-criteria finding, and one contradiction (REQ-104 vs REQ-121). Each finding has a category, severity, target, evidence and suggested fix | `test/review-engine.test.js` |
 | AC-06 | `speccraft reverse` on the fixture creates candidate items at status `proposed`, source `reverse-engineered`, confidence < 0.8, each with at least one evidence record that has a path, line range and content hash | `test/brownfield.test.js` |
 | AC-07 | `speccraft sync` on the fixture classifies each approved requirement as covered, partial, missing, contradiction, stale or unverifiable, and lists undocumented code symbols. The fixture has at least one of each of: missing, partial, contradiction, undocumented | `test/spec-vs-code.test.js` |
-| AC-08 | `speccraft context REQ-0001 --budget 2000` returns a manifest whose `estimatedTokens` ≤ 2000, lists every dropped item with a reason, always includes open conflicts, and is byte-identical across two runs | `test/context-compiler.test.js` |
+| AC-08 | `speccraft context REQ-0001 --budget 2000` returns a manifest whose `estimatedTokens` ≤ 2000 (never over the estimated budget; the manifest names the estimator), lists every dropped item with a reason, always includes open conflicts, and is byte-identical across two runs | `test/context-compiler.test.js` |
 | AC-09 | `speccraft export --target speckit` writes `specs/<NNN>-<slug>/spec.md` for approved requirements; `speccraft import --source speckit` reads them back as `proposed` items with source `imported`. Neither command needs Spec Kit installed | `test/speckit-bridge.test.js` |
 | AC-10 | Every create, update, transition, review, link, import and sync write appends one hash-chained record to `.spec/audit.jsonl`; `speccraft doctor` verifies the chain and reports the first broken record | `test/spec-store.test.js`, `test/cli-doctor.test.js` |
 | AC-11 | With no network and no provider configured, every command in section 6.6 works. Tests run with outbound network blocked | CI job `offline` |
@@ -228,7 +236,7 @@ The HTTP server ignores any `X-SpecCraft-Actor` header. A missing or unknown tok
 
 Permissions: `read`, `propose` (create proposed items, links, change sets, clarifications, evidence), `review` (record advisory reviews on items it did not propose). No agent permission allows `approve` or `reject`.
 
-Limit, stated plainly: whoever holds a human's token acts as that human. Tokens do not expire in v1; revoke and reissue them. v2 adds SSO and expiring sessions.
+Limit, stated plainly: whoever holds a human's token acts as that human. A token expires 90 days after `token create`, or after `--expires <days>` (1 to 3650); `doctor` warns about tokens that have expired, expire within 14 days, or were created before expiry existed and never expire (D-49, spec 026). Revoke a leaked token at once. v2 adds SSO and sessions.
 
 ### 6.6 Service layer
 
@@ -327,7 +335,7 @@ Measured by `npm run bench` on 1k-file and 10k-file generated fixtures on a 4-co
 | Structured query or MCP read | p95 < 500 ms on a 10k-file repo |
 | Full scan of 10k files | < 60 s and < 1 GB RSS |
 | Incremental sync of ≤ 50 changed files | < 5 s |
-| Context build | < 2 s; never over the budget |
+| Context build | < 2 s; never over the estimated budget (`chars/4`, named in the manifest as `estimator`) |
 | Candidate precision / recall on the labelled set | ≥ 0.70 / ≥ 0.60 |
 | Finding precision on the labelled set | ≥ 0.80 |
 | Context relevance (recall of must-include items) / false inclusion | ≥ 0.80 / ≤ 0.15, on `benchmarks/labelled/context-relevance.json` |
@@ -445,5 +453,23 @@ Decided by the owner on 2026-12-18, while closing open plan decisions before spe
 
 | ID | Decision | Rejected options |
 | --- | --- | --- |
-| D-37 | Keep `POST /api/init`, so an HTTP client can create a store; it maps to the `init` service method (spec 011 route table) | Store creation through the CLI only |
+| D-37 | **Superseded by D-43.** Keep `POST /api/init`, so an HTTP client can create a store; it maps to the `init` service method (spec 011 route table) | Store creation through the CLI only |
 | D-38 | Every manual `resolveFinding` needs a human actor, `fixed` included. Review and sync runs still close findings as `fixed` by the spec 012 scope rule | Agents with `review` may mark `fixed` (as first built); any actor with `review` may resolve |
+
+Decided by the owner on 2026-12-18, after the first quality scores and a review of every earlier decision:
+
+| ID | Decision | Rejected options |
+| --- | --- | --- |
+| D-39 | `impact` limits fan-out: it stops at hub items such as workflows after one hop, follows code imports one level, and marks anything further as `indirect`. The precision gate scores direct results plus one hop (spec 023). First measured precision was 0.40 against the 0.70 target of D-26 | Gate on `direct` rows only, keeping the traversal; wait for the label review |
+| D-40 | When a requirement has no approved implementation link, the context package adds sync's top suggested code in a separate section marked "suggested, not approved", with low weight (spec 024). Approved knowledge stays the only thing presented as approved | Approved links only, with unlinked code relabelled as neutral; lower the relevance target |
+| D-41 | Findings from `sync` are derived state in `.spec/.cache/`, like verification state (D-20), and are rebuilt on each run. Only human resolutions (`accepted-risk`, `false-positive`) and `review` findings stay in Git (spec 025). A 10k-file sync wrote about 30,000 committed finding files | One undocumented finding per file; keep one file per finding |
+| D-42 | The CI `quality` job reports without blocking (`continue-on-error`) until a person has reviewed the labelled sets (spec 019 T018). The release workflow still requires `bench:quality --release` | Block every PR now; run quality on the weekly schedule only |
+| D-43 | Remove `POST /api/init`; supersedes D-37. Every route needs a token (D-29) and tokens need an existing store, so the route could never create one (spec 011 analysis A9). Stores are created with `speccraft init` | Unauthenticated init from loopback while no store exists; keep the route as a documented no-op |
+| D-44 | The `contextMs` benchmark gate uses the p95 of 50 context builds, like `readP95Ms`; the slowest build is still recorded as `raw.contextMaxMs`. "Never over the budget" stays a hard zero | Keep the max and optimise; raise the target to 3 s |
+| D-45 | Build spec 018 (web review UI) next, after the fixes above. It is the main interface for the business analyst and reviewer personas and the proof for AC-15 | Defer the UI and AC-15 to v1.1 |
+| D-46 | Publish `speccraft@0.1.0` as soon as a pushed branch passes CI, before spec 018, to hold the npm name (free since its previous owner unpublished it on 2026-04-07). Versions stay 0.x until AC-01 to AC-17 pass (spec 019 FR-010) | Placeholder 0.0.1 now; wait for every acceptance criterion |
+| D-47 | New item, link and change set IDs must not collide when two branches each add records; the audit log is split so that a merge only adds files (spec 027). Today two branches that both add an item get the same `REQ-` number, the same counter value and two audit records with the same sequence | A `speccraft merge` driver in `.gitattributes` that renumbers after a merge; document that changes go through one branch |
+| D-48 | `reverse` ranks its candidates, proposes at most a set number per run, groups them by file and lets a reviewer reject a group in one step; a separate speed task brings 1k files under the 10 s target (spec 028). Measured 2026-12-18: about 18.5 s and about 3,200 candidates on 1k files | Require `--paths` above a repository size; only make it faster |
+| D-49 | HTTP tokens expire: 90 days by default, `token create --expires <days>` from 1 to 3650, and `doctor` warns about expired, soon-expiring and unexpiring tokens. Tokens created before this keep working, so an upgrade locks no one out (spec 026, built 2026-12-18) | No expiry until v2 sessions; a shorter fixed lifetime with no option |
+| D-50 | The context budget claim is "never over the estimated budget". The manifest names the estimate in `estimator: "chars/4"`; the estimator itself (D-19) is unchanged (built 2026-12-18) | A real tokenizer per provider; a larger margin |
+| D-51 | Keep `engines: >=22` for 0.1.0. The first release after Node 22 reaches end of life on 2027-04-30 requires Node 24 or later; Node 26 joins the CI matrix when it enters LTS | Require Node 24 now; keep Node 22 past its end of life |

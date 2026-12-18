@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { AGENT_TARGETS, mergeAgentSection, renderAgentSection } from "./agent-files.js";
+import { tokenExpiryState } from "./actor-tokens.js";
 import { can, loadAgents, requirePermission } from "./agent-permissions.js";
 import { BabelEvidenceProvider, lineRangeHash } from "./evidence-provider.js";
 import { FINDINGS_INDEX, recordFindings } from "./findings.js";
@@ -2039,6 +2040,7 @@ export function createSpecService({
       verification: fresh ? "cached" : "not-run",
       codeInfo: (ref) => infoByRef.get(ref) ?? null,
       readGuarded,
+      symbols: code.facts.symbols ?? [],
       revisions: { storeRevision, codeRevision: prefixedRevision(code.facts.scan?.revision) }
     }));
   }
@@ -2189,7 +2191,30 @@ export function createSpecService({
       .map((changeset) => changeset.id);
     add("changesets", partial.length === 0, partial.length === 0 ? "ok" : "Open change set(s) were partially applied", { ids: partial });
 
-    return { ok: checks.every((check) => check.ok), checks };
+    checks.push(await tokenCheck());
+    // A warning (spec 026) is reported but does not make the store unhealthy.
+    return { ok: checks.every((check) => check.ok || check.level === "warning"), checks };
+  }
+
+  // Warns about HTTP tokens that expired, expire within 14 days or have no expiry (spec 026 FR-008).
+  async function tokenCheck() {
+    let config;
+    try {
+      config = await loadAgents(root);
+    } catch {
+      return { name: "tokens", ok: true, message: "skipped: agents.json unreadable", details: {} };
+    }
+    const now = clock();
+    const details = { expired: [], expiringSoon: [], noExpiry: [] };
+    const bucket = { expired: details.expired, soon: details.expiringSoon, "no-expiry": details.noExpiry };
+    for (const entry of config.actors) bucket[tokenExpiryState(entry, now)]?.push(entry.id);
+    const parts = [
+      details.expired.length && `${details.expired.length} expired`,
+      details.expiringSoon.length && `${details.expiringSoon.length} expire within 14 days`,
+      details.noExpiry.length && `${details.noExpiry.length} have no expiry`
+    ].filter(Boolean);
+    if (parts.length === 0) return { name: "tokens", ok: true, message: "ok", details: {} };
+    return { name: "tokens", ok: false, level: "warning", message: `HTTP tokens: ${parts.join(", ")}; recreate them with speccraft token create`, details };
   }
 
   // ---------- Spec Kit interop and agent files (spec 017, contracts/service-methods.md) ----------

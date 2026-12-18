@@ -54,7 +54,8 @@ Checked against the code after specs 014 and 016.
 
 ## Phase 4: Labelled set, docs, converge
 
-- [ ] T011 If spec 019 is built, add `benchmarks/labelled/context-relevance.json` with at least 20 cases over two fixtures, in the spec 019 format with `reviewStatus: "draft"`, and add the relevance and false-inclusion measures to the spec 019 bench. Otherwise record both as open in this file; spec 019 task T017 drafts them. **Deferred to spec 019 (D-34).**
+- [x] T011 If spec 019 is built, add `benchmarks/labelled/context-relevance.json` with at least 20 cases over two fixtures, in the spec 019 format with `reviewStatus: "draft"`, and add the relevance and false-inclusion measures to the spec 019 bench. Otherwise record both as open in this file; spec 019 task T017 drafts them. **Deferred to spec 019 (D-34).**
+  - Done by spec 019 on 2026-12-18 (its tasks T016, T017): 20 draft cases, 14 on `benchmarks/fixtures/library-app` and 6 on the membership fixture, scored by `npm run bench:quality`. First run: relevance 0.78 (fails the 0.80 target; unlinked code such as `payFine` for REQ-0005 is never included), false inclusion 0.10 (passes). The labels still need a person's review (spec 019 T018).
 - [x] T012 Update `docs/user-guide.md`: the context command, budget margin, dropped list, untrusted-content marking, and that `/api/context` still uses the old search until spec 011.
 - [x] T013 Run `npm test` and `git diff --check`. Record the results here.
 

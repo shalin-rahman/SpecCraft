@@ -1,0 +1,223 @@
+{
+  "schemaVersion": 1,
+  "problem": "incompleteness",
+  "description": "Requirements missing an actor, conditions or acceptance criteria (evaluation problem 2). One section per case, reviewed on an empty store.",
+  "fixture": null,
+  "metric": "finding",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "inc-001",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 Close membership\nMember can close membership.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-1|incompleteness"
+      ],
+      "notes": "evaluation doc example: no conditions, no acceptance criteria"
+    },
+    {
+      "id": "inc-002",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-2 Monthly statement\nA statement is generated every month.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-2|incompleteness"
+      ],
+      "notes": "no actor or recipient, no acceptance criteria"
+    },
+    {
+      "id": "inc-003",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-3 Refunds\nRefunds are processed.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-3|incompleteness"
+      ],
+      "notes": "no actor, no conditions, no acceptance criteria"
+    },
+    {
+      "id": "inc-004",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-4 Approve closure\nThe officer can approve the closure.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-4|incompleteness"
+      ],
+      "notes": "no acceptance criteria"
+    },
+    {
+      "id": "inc-005",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-5 Transfer funds\nMembers can transfer funds.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-5|incompleteness"
+      ],
+      "notes": "no limits or acceptance criteria"
+    },
+    {
+      "id": "inc-006",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-6 Data export\nData is exported.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-6|incompleteness"
+      ],
+      "notes": "no actor, format or acceptance criteria"
+    },
+    {
+      "id": "inc-007",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-7 Low balance notice\nA notification is sent when the balance is low.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-7|incompleteness"
+      ],
+      "notes": "no recipient, no threshold, no acceptance criteria"
+    },
+    {
+      "id": "inc-008",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-8 Payment validation\nThe system validates the payment.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-8|incompleteness"
+      ],
+      "notes": "no rules and no acceptance criteria"
+    },
+    {
+      "id": "inc-009",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-9 Close membership\nA member may close membership when the outstanding balance is zero.\n\n- Given an active member with zero balance\n- When the member requests closure\n- Then the membership state becomes CLOSED\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    },
+    {
+      "id": "inc-010",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-10 Refund approval\nAn officer approves refunds over 500 EUR.\n\n- Given a refund request of 600 EUR\n- When an officer approves it\n- Then the refund state becomes APPROVED\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    },
+    {
+      "id": "inc-011",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-11 Statement delivery\nThe system emails each member a statement on the first day of each month.\n\n- Given a member with an email address\n- When the monthly statement run finishes\n- Then the member receives the statement by email\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    },
+    {
+      "id": "inc-012",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-12 Transfer limit\nA member can transfer up to 1,000 EUR per day between their own accounts.\n\n- Given a member who transferred 900 EUR today\n- When the member transfers 200 EUR\n- Then the transfer is refused\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    },
+    {
+      "id": "inc-013",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-13 Data export\nAn administrator exports all member records as CSV.\n\n- Given 3 member records\n- When the administrator exports members\n- Then a CSV file with 3 rows and a header is produced\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    },
+    {
+      "id": "inc-014",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-14 Low balance notice\nThe system emails the member when the balance falls below 10 EUR.\n\n- Given a member with 12 EUR\n- When a 5 EUR payment is booked\n- Then the member receives a low balance email\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    },
+    {
+      "id": "inc-015",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-15 Card payment\nA member pays by card; the payment is refused when the card has expired.\n\n- Given a member with an expired card\n- When the member pays 20 EUR\n- Then the payment is refused with reason card-expired\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: actor, condition and Given/When/Then criteria are present"
+    }
+  ]
+}

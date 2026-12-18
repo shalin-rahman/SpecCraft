@@ -63,7 +63,9 @@ Sections for non-mandatory items: `tests` (test-spec items and code refs in a te
 
 ## Rendering
 
-Markdown, one block per item, in this section order: target, conflicts, constraints, related, code, tests. Within a section, by score then ID.
+Markdown, one block per item, in this section order: target, conflicts, constraints, related, code, suggested, tests. Within a section, by score then ID.
+
+`suggested` (added 2026-12-18, [spec 024](../024-context-suggested-code/spec.md), D-40): for a requirement target with no approved implementation link, up to 3 code entries from sync's candidate rule (proposed implementation links, then exported symbols whose names share at least 0.6 of the title's words). Score 0.3 × the candidate score (a proposed link counts as 1), never mandatory, reason `suggested`, `suggested: true` on the `included` entry. Each block ends with `Suggested code, not approved: <source>.` `sections.suggested` is present only when not empty.
 
 Item block:
 
@@ -99,6 +101,7 @@ The renderer for one item is a pure function, so its token count can be measured
   "budget": 2000,
   "usableBudget": 1800,
   "estimatedTokens": 1462,
+  "estimator": "chars/4",
   "storeRevision": "sha256:…",
   "codeRevision": "sha256:…",
   "verification": "cached",
@@ -122,7 +125,8 @@ The renderer for one item is a pure function, so its token count can be measured
 }
 ```
 
-- `included[].reason`: `target`, `conflict`, `constraint`, `ranked`, `file-unavailable` (code item kept as a reference because its file could not be read).
+- `estimator`: the token estimate the budget was checked against, `chars/4` (`ceil(characters / 4)`). Added 2026-12-18 (D-50). A model's own tokenizer may count more tokens, especially for code and non-English text; the budget holds for this estimate.
+- `included[].reason`: `target`, `conflict`, `constraint`, `ranked`, `suggested` (spec 024), `file-unavailable` (code item kept as a reference because its file could not be read).
 - `included[].excerpt`: on code items outside `conflicts` only; `false` when the item is a reference line.
 - `dropped[].reason`: `over-budget` or `below-min-score`. Items past a `truncatedDepth` retry are never reached, so they are not listed; `truncatedDepth` tells the reader this happened.
 - `verification`: `cached` when `.spec/.cache/verification.json` matches `storeRevision`, else `not-run`. `verify` writes a matching cache; `sync` writes findings after computing its cache, so after `sync` the value is `not-run` until `verify` runs.

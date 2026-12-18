@@ -2,7 +2,7 @@
 
 ## Code
 
-- Use ESM modules and Node.js 20 or newer.
+- Use ESM modules and Node.js 22 or newer.
 - Keep core behavior configuration-driven.
 - Do not hardcode provider URLs, model names, tokens, repository paths, or tenant identifiers.
 - Validate external input at the boundary.

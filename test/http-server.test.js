@@ -179,6 +179,16 @@ describe("HTTP API on the fixture", () => {
     assert.equal((await call("POST", "/api/items", { token: human, body: requirementBody(), headers: { "idempotency-key": "bad key!" } })).status, 400);
   });
 
+  test("an expired token gets the same 401 as an unknown token", async () => {
+    const { dir, call } = await start();
+    // Created 2026-01-01 with the default 90 days, so it expired before the server clock (FIXED_CLOCK, 2026-11-27).
+    const { token } = await createToken(dir, { actor: "human:old", kind: "human" }, { clock: () => new Date("2026-01-01T00:00:00Z") });
+    const expired = await call("GET", "/api/whoami", { token });
+    const unknown = await call("GET", "/api/whoami", { token: "x".repeat(43) });
+    assert.equal(expired.status, 401);
+    assert.deepEqual(expired.body, unknown.body);
+  });
+
   test("whoami returns the token actor", async () => {
     const { dir, call } = await start();
     const { human } = await tokens(dir);
@@ -403,7 +413,8 @@ describe("route coverage", () => {
     await hit("GET", "/api/health", "/api/health");
     await hit("GET", "/api/whoami", "/api/whoami");
     await hit("GET", "/api/project", "/api/project");
-    await hit("POST", "/api/init", "/api/init", {});
+    // D-43: stores are created with the CLI only.
+    assert.equal((await call("POST", "/api/init", { token: human, body: {} })).status, 404);
     await hit("GET", "/api/doctor", "/api/doctor");
     await hit("GET", "/api/audit", "/api/audit?limit=5");
     await hit("GET", "/api/providers/health", "/api/providers/health");

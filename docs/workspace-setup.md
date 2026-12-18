@@ -4,10 +4,10 @@ This guide records the verified local setup, current behavior, and the project r
 
 ## Runtime setup
 
-- Node.js 20 or newer is required by `package.json`. This workspace was last checked on 2026-12-16 with Node.js v26.15.0 and npm 11.21.3 (earlier with v24.13.1). Node 14 or older cannot run `npm test`: `node --test` does not exist there.
+- Node.js 22 or newer is required by `package.json` (decision D-25); `bin/speccraft.js` exits 1 with a message on older versions. `npm run test:coverage` needs 22.8 or newer. This workspace was last checked on 2026-12-16 with Node.js v26.15.0 and npm 11.21.3 (earlier with v24.13.1). Node 14 or older cannot run `npm test`: `node --test` does not exist there.
 - `package.json` and `package-lock.json` define the JavaScript dependencies; the parser runtime dependency is `@babel/parser`.
 - In a fresh checkout, use `npm ci` when the lockfile is present and synchronized, then run `npm test`. `npm ci` removes an existing `node_modules` before installing, so do not use it when preserving a populated working tree matters. For an already initialized checkout, use the installed dependencies and run tests directly.
-- The project currently defines `npm test`, `npm run test:unit`, `npm run platform`, `npm run progress` and `npm run bench`. There is no configured lint, type-check, or build command.
+- The project currently defines `npm test`, `npm run test:coverage`, `npm run platform`, `npm run progress`, `npm run bench` and `npm run bench:quality`. There is no configured lint, type-check, or build command.
 
 ## Local commands
 
@@ -49,6 +49,18 @@ npm run bench -- --scale 10000
 The benchmark generates a test repository with the given number of source files, syncs it, and times sync, reads, MCP calls and context builds against the limits in [spec 019](../specs/019-release-quality-gates/data-model.md). It prints one line per metric with `pass` or `fail`, saves the numbers to `benchmarks/results/<scale>-<date>.json`, and exits 1 if any limit is missed. A 10k run takes about 5 minutes.
 
 The test repository goes in your temp folder (`speccraft-bench/<scale>`), not in the project. At 10k files a full sync writes about 30,000 finding files. When the test repository sat inside the project, Git tools and the editor kept rescanning those files and slowed down the timed steps. Timings also move with the disk and with other load, so close heavy programs first and run it twice before trusting a failure. On the Windows laptop used for the spec 019 runs, file checks were about 15–20% slower on C: than on D:.
+
+### Coverage, offline run and quality scores
+
+```powershell
+npm run test:coverage
+$env:NODE_OPTIONS = "--import=file:///D:/path/to/SpecCraft/test/support/block-network.js"; node scripts/run-tests.js; Remove-Item Env:NODE_OPTIONS
+npm run bench:quality
+```
+
+- `npm run test:coverage` runs the tests with Node's built-in coverage and fails below 85% of lines in `src/`. It needs Node 22.8 or newer. On 2026-12-18 it reported 95.3% of lines.
+- The offline run loads `test/support/block-network.js` into every Node process. Any connection or DNS lookup for a host other than `127.0.0.1`, `::1` or `localhost` then throws `Network access blocked: <host>`. Give the blocker as an absolute `file:` URL, because tests start the CLI from temporary folders. Run `node scripts/run-tests.js` rather than `npm test`, so npm itself does not load the blocker.
+- `npm run bench:quality` scores the labelled sets in `benchmarks/labelled/` against the product scope §8 quality targets. It prints one line per set and per gate, saves `benchmarks/results/quality-<date>.json` with the missing and unexpected keys of every case, and exits 1 if a gate fails. It takes about 2 minutes. The sets are drafts written by an agent; `--release` fails until a person has reviewed each one and set `reviewStatus` to `reviewed` (spec 019 task T018). On 2026-12-18 the drafts missed two gates: impact precision 0.40 (target 0.70) and context relevance 0.78 (target 0.80).
 
 ## Verified current state
 

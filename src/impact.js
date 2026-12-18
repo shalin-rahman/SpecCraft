@@ -13,6 +13,11 @@ export const TRACE_MAX_DEPTH = 8;
 const GRAPH_STATUSES = ["approved", "proposed"];
 // Changesets that can still change the store (spec 009 has no in-review status; tasks.md A2).
 const OPEN_CHANGESET_STATUSES = new Set(["open"]);
+// Impact reports these nodes but does not walk past them, unless they are a start node (spec 023, D-39):
+// a hub item joins every item that shares it, a code file joins all of its symbols, and `calls` and
+// `imports` edges join unrelated code. An `imports` edge that touches a start node is walked: one level of importers.
+export const HUB_ITEM_TYPES = Object.freeze(["workflow", "actor", "entity"]);
+const UNWALKED_EDGE_TYPES = new Set(["calls", "imports"]);
 
 const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const edgeKey = (from, type, to) => `${from}\u0000${type}\u0000${to}`;
@@ -47,10 +52,22 @@ export function createImpactContext({ items, links, changesets = [], codeGraph =
 }
 
 // Runs the traversal; past TRAVERSAL_MAX_NODES it retries with depth - 1 down to 1 and reports the depth used.
-function traverseWithRetry(graph, start, depth) {
+export function impactExpand(ctx, starts = []) {
+  const startSet = new Set(starts);
+  return (node, { edge }) => {
+    if (edge.type === "imports" && (startSet.has(edge.from) || startSet.has(edge.to))) return true;
+    if (UNWALKED_EDGE_TYPES.has(edge.type)) return false;
+    if (node.metadata?.kind === "item") return !HUB_ITEM_TYPES.includes(ctx.itemsById.get(node.id)?.type ?? node.type);
+    // A file that a stored link names stands for its whole content; a file reached from one of its symbols does not.
+    if (node.type === "file") return ctx.linkEdges.has(edgeKey(edge.from, edge.type, edge.to));
+    return true;
+  };
+}
+
+function traverseWithRetry(graph, start, depth, expand) {
   for (let current = depth; current >= 1; current -= 1) {
     try {
-      const results = traverseKnowledgeGraph(graph, start, { direction: "both", maxDepth: current, maxNodes: TRAVERSAL_MAX_NODES });
+      const results = traverseKnowledgeGraph(graph, start, { direction: "both", maxDepth: current, maxNodes: TRAVERSAL_MAX_NODES, expand });
       return { results, truncatedDepth: current === depth ? null : current };
     } catch (error) {
       if (!(error instanceof RangeError) || current === 1) throw error;
@@ -87,12 +104,12 @@ export function mergeTraversals(results) {
   return merged;
 }
 
-function walkFrom(ctx, starts, depth) {
+function walkFrom(ctx, starts, depth, expand) {
   const startSet = new Set(starts);
   const found = [];
   let truncatedDepth = null;
   for (const start of starts) {
-    const run = traverseWithRetry(ctx.graph, start, depth);
+    const run = traverseWithRetry(ctx.graph, start, depth, expand);
     if (run.truncatedDepth !== null) truncatedDepth = Math.min(truncatedDepth ?? depth, run.truncatedDepth);
     for (const result of run.results) {
       if (startSet.has(result.id)) continue;
@@ -211,7 +228,7 @@ export function buildImpactReport({ source, merged, ctx, starts, changedCode = [
 
 // Impact from one item or code node (`{ id }` input). The caller has checked that `id` exists.
 export function impactFromItem(ctx, id, { storeRevision = null, codeRevision = null } = {}) {
-  const { merged, truncatedDepth } = walkFrom(ctx, [id], IMPACT_DEPTH);
+  const { merged, truncatedDepth } = walkFrom(ctx, [id], IMPACT_DEPTH, impactExpand(ctx));
   const item = ctx.itemsById.get(id);
   const source = { kind: "id", id, computedFrom: "input", ...(item ? { status: item.status } : {}) };
   return buildImpactReport({ source, merged, ctx, starts: [id], changedCode: [], truncatedDepth, storeRevision, codeRevision });
@@ -231,7 +248,7 @@ export function impactFromPaths(ctx, changes, { computedFrom = "input", kind = "
       .map((node) => `${CODE_PREFIX}${node.id}`)
       .sort(compareText)
   }));
-  const { merged, truncatedDepth } = walkFrom(ctx, starts, IMPACT_DEPTH);
+  const { merged, truncatedDepth } = walkFrom(ctx, starts, IMPACT_DEPTH, impactExpand(ctx, starts));
   const source = { kind, paths: sorted.map((entry) => entry.path), computedFrom };
   return buildImpactReport({ source, merged, ctx, starts, changedCode, truncatedDepth, storeRevision, codeRevision });
 }

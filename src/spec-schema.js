@@ -703,12 +703,13 @@ export function validateAgents(agents) {
       return true;
     } });
     field(c, actor, "tokenHash", ap, { check: (s, sp) => checkString(c, s, sp, { min: 1, max: 71, pattern: HASH_PATTERN }) });
+    field(c, actor, "tokenExpiresAt", ap, { check: (s, sp) => checkTimestamp(c, s, sp) });
     field(c, actor, "createdAt", ap, { required: true, check: (s, sp) => checkTimestamp(c, s, sp) });
     field(c, actor, "permissions", ap, { check: (s, sp) => {
       if (actor.kind === "human") return c.fail(sp, "forbidden", "humans have every human action; permissions apply to agents only");
       return checkPermissions(c, s, sp);
     } });
-    checkUnknown(c, actor, new Set(["id", "kind", "tokenHash", "createdAt", "permissions", "token"]), ap);
+    checkUnknown(c, actor, new Set(["id", "kind", "tokenHash", "tokenExpiresAt", "createdAt", "permissions", "token"]), ap);
     return true;
   } }) });
   if (Array.isArray(agents.actors)) {

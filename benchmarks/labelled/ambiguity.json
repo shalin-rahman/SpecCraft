@@ -1,0 +1,292 @@
+{
+  "schemaVersion": 1,
+  "problem": "ambiguity",
+  "description": "Vague or unmeasurable terms in requirement statements (evaluation problem 1). One requirement section per case, reviewed on an empty store.",
+  "fixture": null,
+  "metric": "finding",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "amb-001",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 Fast processing\nThe system shall process membership requests quickly.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-1|ambiguity"
+      ],
+      "notes": "quickly has no measure"
+    },
+    {
+      "id": "amb-002",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-2 Search speed\nSearch results should appear in a reasonable time.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-2|ambiguity"
+      ],
+      "notes": "reasonable time is not defined"
+    },
+    {
+      "id": "amb-003",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-3 Checkout usability\nThe checkout page must be user-friendly.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-3|ambiguity"
+      ],
+      "notes": "user-friendly is not testable"
+    },
+    {
+      "id": "amb-004",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-4 Concurrent load\nThe service shall handle a large number of concurrent members.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-4|ambiguity"
+      ],
+      "notes": "large number has no value"
+    },
+    {
+      "id": "amb-005",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-5 Refund timing\nRefunds are approved as soon as possible after the request.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-5|ambiguity"
+      ],
+      "notes": "as soon as possible has no deadline"
+    },
+    {
+      "id": "amb-006",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-6 Readable report\nThe monthly report must be easy to read for officers.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-6|ambiguity"
+      ],
+      "notes": "easy to read is subjective"
+    },
+    {
+      "id": "amb-007",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-7 Availability\nThe system should be highly available during business hours.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-7|ambiguity"
+      ],
+      "notes": "highly available has no target"
+    },
+    {
+      "id": "amb-008",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-8 Error messages\nError messages shall be clear and appropriate.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-8|ambiguity"
+      ],
+      "notes": "clear and appropriate are subjective"
+    },
+    {
+      "id": "amb-009",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-9 Record retention\nThe archive keeps transaction records for several years.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-9|ambiguity"
+      ],
+      "notes": "several years is not a number"
+    },
+    {
+      "id": "amb-010",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-10 Upload speed\nUploads must be fast, even for big files.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "doc:docs/requirements.md#REQ-10|ambiguity"
+      ],
+      "notes": "fast and big have no measure"
+    },
+    {
+      "id": "amb-011",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-11 Search speed\nThe system returns membership search results within 2 seconds for 95% of requests.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-012",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-12 Refund approval\nAn officer approves refunds over 500 EUR within 1 business day.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-013",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-13 Concurrent sessions\nThe service supports 200 concurrent sessions.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-014",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-14 Record retention\nTransaction records are kept for 7 years after the membership closes.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-015",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-15 Amount format\nThe checkout page shows the total amount in EUR with two decimals.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-016",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-16 Upload size\nA member can upload files of up to 20 MB.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-017",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-17 Availability\nThe system is available 99.9% of each calendar month, excluding announced maintenance.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-018",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-18 Account lock\nAfter 5 wrong passwords within 15 minutes the account is locked for 30 minutes.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-019",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-19 Statement run\nMonthly statements are generated on the first day of each month at 02:00 UTC.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    },
+    {
+      "id": "amb-020",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-20 Validation message\nA validation error names the field that failed and the format it accepts.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: every quality has a number or a fixed format"
+    }
+  ]
+}

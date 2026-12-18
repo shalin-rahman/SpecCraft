@@ -210,7 +210,9 @@ function asConfidence(value) {
 export function traverseKnowledgeGraph(graph, startId, {
   direction = "both",
   maxDepth = 8,
-  maxNodes = 500
+  maxNodes = 500,
+  // Returns false for a node that is reported but not walked past (spec 023). The start is always walked.
+  expand = () => true
 } = {}) {
   if (!["both", "outgoing", "incoming"].includes(direction)) {
     throw new RangeError(`Unsupported traversal direction: ${direction}`);
@@ -283,6 +285,7 @@ export function traverseKnowledgeGraph(graph, startId, {
         reviewState: node.reviewState
       };
       results.push(result);
+      if (!expand(node, { edge, traversal })) continue;
       queue.push({
         id: nextId,
         path: result.path,

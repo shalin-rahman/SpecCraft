@@ -154,7 +154,7 @@ Human output (no `--json`) goes to stdout:
 | List | One line per record: `<id>  <status>  <title>` (links: `<id>  <from> -<type>-> <to>  <status>`); then `next: <cursor>` when a next page exists |
 | `status` | Project name, schema version, and a count per type and status |
 | `audit` | `<sequence>  <createdAt>  <actor kind:id>  <operation>  <target>  <summary>`, then `chain: verified` or `chain: BROKEN` |
-| `doctor` | `ok    <name>` or `FAIL  <name>  <message>` per check; a check the service skipped (message starts `skipped:`, only when the store is missing) prints `skip  <name>` |
+| `doctor` | `ok    <name>`, `warn  <name>  <message>` (a check with `level: "warning"`, such as `tokens`, spec 026) or `FAIL  <name>  <message>` per check; a check the service skipped (message starts `skipped:`, only when the store is missing) prints `skip  <name>` |
 | `token create` | The token on its own line, then `Store it now. It is shown once.` on stderr |
 
 `--json` output goes to stdout as one JSON document and a newline, from `stableStringify`:
@@ -190,12 +190,12 @@ Secrets: every string printed in human output passes `redactSecrets` from `src/r
 ## 8. Actor tokens (`src/actor-tokens.js`)
 
 ```js
-export async function createToken(root, { actor, kind }, { clock = () => new Date(), by } = {})
-  // -> { actor, token }   token: 32 random bytes from crypto.randomBytes, base64url (43 chars)
+export async function createToken(root, { actor, kind, expiresInDays = 90 }, { clock = () => new Date(), by } = {})
+  // -> { actor, token, expiresAt }   token: 32 random bytes from crypto.randomBytes, base64url (43 chars)
 export async function revokeToken(root, { actor }, { clock = () => new Date(), by } = {})  // -> { actor, revoked: boolean }
   // by: the CLI actor running the command, recorded as the audit record's actor; default { kind: "system", id: "speccraft" }
-export async function listTokens(root)                       // -> [{ id, kind, hasToken, createdAt, permissions }]
-export async function findActorByToken(root, token)          // -> agents.json entry or null
+export async function listTokens(root, { clock } = {})       // -> [{ id, kind, hasToken, expiresAt, expired, createdAt, permissions }]
+export async function findActorByToken(root, token, { now } = {})  // -> agents.json entry or null
 export function hashToken(token)                             // "sha256:" + hex sha256 of the UTF-8 token
 ```
 
@@ -203,9 +203,9 @@ export function hashToken(token)                             // "sha256:" + hex 
 - Only a human CLI actor may run `createToken` and `revokeToken`. An agent actor (§3) gets `PERMISSION_DENIED`, `details: { permission: "token" }`. The check is in `src/cli.js`, before the call.
 - Store must be initialised (`STORE_NOT_INITIALIZED`).
 - Both writes run inside `store.withLock`: read `agents.json` with `loadAgents`, change it, check it with `validateAgents`, write it with `stableStringify` and `persistAtomically`, then `store.appendAudit`.
-- `createToken`: adds `{ id: actor, kind, createdAt }` when missing (an agent gets no `permissions` key, so `defaultAgentPermissions` applies), sets `tokenHash`, replacing any old hash. Over 100 actors: `VALIDATION_FAILED`, path `actors`. Audit: `operation: "token.create"`, `target: "*"`, `summary: "token created for <actor>"`, `details: { actor }`.
-- `revokeToken`: unknown actor gives `NOT_FOUND`, `details: { actor }`. Removes `tokenHash` and keeps the actor. `revoked: false` when there was no hash (no write, no audit). Audit: `token.revoke`, `target: "*"`, `details: { actor }`.
-- `findActorByToken`: `null` for a non-string token. Hash the token and compare against each `tokenHash` with `crypto.timingSafeEqual` on equal-length buffers. Reads `agents.json` on every call. Never logs the token.
+- `createToken`: adds `{ id: actor, kind, createdAt }` when missing (an agent gets no `permissions` key, so `defaultAgentPermissions` applies), sets `tokenHash`, replacing any old hash, and `tokenExpiresAt` = now + `expiresInDays` days. `expiresInDays` must be an integer from 1 to 3650, else `VALIDATION_FAILED`, path `expires` (spec 026). CLI `token create --expires <days>`; stderr names the expiry. Over 100 actors: `VALIDATION_FAILED`, path `actors`. Audit: `operation: "token.create"`, `target: "*"`, `summary: "token created for <actor>"`, `details: { actor, expiresAt }`.
+- `revokeToken`: unknown actor gives `NOT_FOUND`, `details: { actor }`. Removes `tokenHash` and `tokenExpiresAt` and keeps the actor. `revoked: false` when there was no hash (no write, no audit). Audit: `token.revoke`, `target: "*"`, `details: { actor }`.
+- `findActorByToken`: `null` for a non-string token. Hash the token and compare against each `tokenHash` with `crypto.timingSafeEqual` on equal-length buffers. Reads `agents.json` on every call. Returns `null` for a match whose `tokenExpiresAt` is at or before `now` (default the current time); an entry without `tokenExpiresAt`, created before spec 026, never expires. Never logs the token.
 - No function returns or logs a `tokenHash` except `findActorByToken`, which returns the stored entry to the HTTP adapter.
 - `--dry-run` and `--idempotency-key` are rejected on `token` commands with `VALIDATION_FAILED`, path `options`: a dry-run token would print a token that is never stored.
 

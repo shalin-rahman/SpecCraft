@@ -23,7 +23,18 @@ Coding agents read whatever is in front of them. Requirements live in tickets, d
 
 ## Quick start
 
-SpecCraft is not published to npm yet. Run it from a checkout (Node.js 20 or newer):
+SpecCraft needs Node.js 22 or later.
+
+Once the package is on npm, run it in the repository you want to describe with `npx`, with nothing else installed:
+
+```bash
+npx speccraft init      # create the .spec/ store
+npx speccraft reverse   # propose candidate items from the code
+npx speccraft serve     # local HTTP API
+npx speccraft mcp       # MCP server for a coding agent
+```
+
+SpecCraft is not published to npm yet. Until it is, run it from a checkout:
 
 ```bash
 git clone https://github.com/shalin-rahman/SpecCraft.git

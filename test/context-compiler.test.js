@@ -10,6 +10,7 @@ import {
 import { createSpecService } from "../src/spec-service.js";
 import { createSpecStore } from "../src/spec-store.js";
 import { stableStringify } from "../src/stable-json.js";
+import { withLibrary } from "./helpers/library-fixture.js";
 import { FIXED_CLOCK, HUMAN, copyFixture } from "./helpers/spec-fixture.js";
 
 async function withFixture(fn) {
@@ -251,6 +252,7 @@ test("AC-08 REQ-0001 at 2000 stays under budget", () => withFixture(async (dir, 
   const manifest = await service.buildContext({ target: "REQ-0001", budget: 2000 });
   assert.ok(manifest.estimatedTokens <= manifest.usableBudget);
   assert.equal(manifest.usableBudget, 1800);
+  assert.equal(manifest.estimator, "chars/4");
   assert.deepEqual(manifest.sections, {
     target: ["REQ-0001"],
     conflicts: ["REQ-0004"],
@@ -421,4 +423,50 @@ test("context with small budget exits with BUDGET_TOO_SMALL code", () => withFix
   const { error } = parseJson(result.stdout);
   assert.equal(error.code, "BUDGET_TOO_SMALL");
   assert.ok(error.details.minimumBudget > 200);
+}));
+
+// ---------- spec 024: suggested code ----------
+
+const PAY_FINE = "code:src/fines.js#payFine";
+
+test("a requirement without approved code gets suggested code, marked as not approved", () => withLibrary(async (service) => {
+  const manifest = await service.buildContext({ target: "REQ-0005", budget: 4000 });
+  const entry = manifest.included.find((included) => included.id === PAY_FINE);
+  assert.ok(entry, JSON.stringify(manifest.included.map((included) => included.id)));
+  assert.equal(entry.section, "suggested");
+  assert.equal(entry.suggested, true);
+  assert.equal(entry.reason, "suggested");
+  assert.ok(entry.score <= 0.3);
+  assert.ok(manifest.sections.suggested.includes(PAY_FINE));
+  assert.match(manifest.rendered, /Suggested code, not approved: title words match \(score [\d.]+\)\./);
+  for (const other of manifest.included.filter((included) => !included.suggested)) assert.notEqual(other.section, "suggested");
+}));
+
+test("a requirement with an approved implementation link gets no suggestions", () => withLibrary(async (service) => {
+  const manifest = await service.buildContext({ target: "REQ-0001", budget: 4000 });
+  assert.ok(!Object.hasOwn(manifest.sections, "suggested"));
+  assert.ok(manifest.included.every((entry) => !entry.suggested));
+  assert.ok(!manifest.rendered.includes("Suggested code, not approved"));
+}));
+
+test("suggested code that does not fit is dropped as over-budget", () => withLibrary(async (service) => {
+  // A long task fills the header, so the smallest budget that holds the mandatory part leaves no room for code.
+  const task = "settle the overdue balance ".repeat(70).trim();
+  const error = await service.buildContext({ target: "REQ-0005", task, budget: 200 }).then(() => null, (thrown) => thrown);
+  assert.equal(error?.code, "BUDGET_TOO_SMALL");
+  const manifest = await service.buildContext({ target: "REQ-0005", task, budget: error.details.minimumBudget });
+  assert.ok(manifest.included.some((entry) => entry.id === "REQ-0005"));
+  assert.ok(!manifest.included.some((entry) => entry.id === PAY_FINE));
+  assert.equal(manifest.dropped.find((entry) => entry.id === PAY_FINE)?.reason, "over-budget");
+}));
+
+test("suggested context is deterministic and agrees with sync candidates", () => withLibrary(async (service) => {
+  const first = await service.buildContext({ target: "REQ-0005", budget: 4000 });
+  const second = await service.buildContext({ target: "REQ-0005", budget: 4000 });
+  assert.equal(stableStringify(first), stableStringify(second));
+  const report = await service.sync({ full: true });
+  const requirement = report.result.requirements.find((entry) => entry.id === "REQ-0005");
+  const fromSync = requirement.candidates.slice(0, 3).map((candidate) => candidate.code);
+  assert.ok(fromSync.length > 0);
+  assert.deepEqual(first.sections.suggested, fromSync);
 }));

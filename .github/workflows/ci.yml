@@ -1,0 +1,111 @@
+# Quality gates for every pull request and push to main (spec 019, contracts/ci-workflows.md).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1" # Monday 03:00 UTC: the 10k benchmark
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: Benchmark scale
+        type: choice
+        options: ["1000", "10000"]
+        default: "1000"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Pack and run the tarball with npx in an empty folder
+        shell: bash
+        run: |
+          TGZ=$(node -p "require('node:path').resolve(process.argv[1])" "$(npm pack --ignore-scripts | tail -n 1)")
+          mkdir "$RUNNER_TEMP/npx-check"
+          cd "$RUNNER_TEMP/npx-check"
+          # --package plus the bin name: plain `npx <tgz>` hung locally with npm 11 on Windows (spec 019 T009).
+          npx --yes --package "$TGZ" speccraft --help
+          npx --yes --package "$TGZ" speccraft --version
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci # before the blocker, so install can reach the registry
+      # node, not npm: npm itself would load the blocker and try to reach the registry.
+      # An absolute file URL, because tests spawn the CLI from temporary folders.
+      - run: node scripts/run-tests.js
+        env:
+          NODE_OPTIONS: --import=file://${{ github.workspace }}/test/support/block-network.js
+
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run bench -- --scale "$SCALE"
+        env:
+          SCALE: ${{ github.event_name == 'schedule' && '10000' || inputs.scale || '1000' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-results
+          path: benchmarks/results/
+          if-no-files-found: ignore
+
+  quality:
+    runs-on: ubuntu-latest
+    # Reports without blocking until a person has reviewed the labelled sets (D-42, spec 019 T018).
+    # The release workflow still requires `bench:quality --release` to pass.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run bench:quality
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-results
+          path: benchmarks/results/
+          if-no-files-found: ignore

@@ -539,13 +539,14 @@ export const COMMANDS = Object.freeze([
     }))
   },
   {
-    path: ["token", "create"], positionals: none, options: { kind: str }, tokenCommand: true, format: "token-create", noRedact: true,
+    path: ["token", "create"], positionals: none, options: { kind: str, expires: str }, tokenCommand: true, format: "token-create", noRedact: true,
     summary: "Create an HTTP token for an actor (shown once)",
     run({ values, root, actor, io }) {
       requireHumanForTokens(actor);
       if (values.actor === undefined) throw cliInvalid("actor", "--actor <kind:id> is required");
       if (values.kind === undefined) throw cliInvalid("kind", "--kind human|agent is required");
-      return createToken(root, { actor: values.actor, kind: values.kind }, { clock: io.clock, by: actor });
+      const expiresInDays = values.expires === undefined ? undefined : (/^\d+$/.test(values.expires) ? Number(values.expires) : Number.NaN);
+      return createToken(root, { actor: values.actor, kind: values.kind, expiresInDays }, { clock: io.clock, by: actor });
     }
   },
   {
@@ -560,7 +561,7 @@ export const COMMANDS = Object.freeze([
   {
     path: ["token", "list"], positionals: none, options: {}, tokenCommand: true, format: "token-list",
     summary: "List actors and whether each has a token",
-    run: ({ root }) => listTokens(root)
+    run: ({ root, io }) => listTokens(root, { clock: io.clock })
   },
   {
     path: ["serve"], positionals: none, options: { host: str, port: str }, needsStore: false, longRunning: true,

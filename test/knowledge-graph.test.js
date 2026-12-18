@@ -55,6 +55,25 @@ test("traverses deterministic paths and preserves relationship evidence", () => 
   assert.equal(traverseKnowledgeGraph(graph, "CODE-1", { direction: "incoming" })[0].id, "RULE-1");
 });
 
+test("expand false reports the node but does not walk past it", () => {
+  const graph = createKnowledgeGraph({
+    nodes: [
+      { id: "REQ-1", type: "requirement" }, { id: "WF-1", type: "workflow" },
+      { id: "REQ-2", type: "requirement" }, { id: "RULE-1", type: "rule" }
+    ],
+    edges: [
+      { from: "REQ-1", to: "WF-1", type: "constrained-by" },
+      { from: "REQ-2", to: "WF-1", type: "constrained-by" },
+      { from: "REQ-1", to: "RULE-1", type: "governed-by" }
+    ]
+  });
+  const notWorkflows = (node) => node.type !== "workflow";
+  assert.deepEqual(traverseKnowledgeGraph(graph, "REQ-1").map((entry) => entry.id), ["RULE-1", "WF-1", "REQ-2"]);
+  assert.deepEqual(traverseKnowledgeGraph(graph, "REQ-1", { expand: notWorkflows }).map((entry) => entry.id), ["RULE-1", "WF-1"]);
+  // A start node is always walked, whatever the predicate says about its type.
+  assert.deepEqual(traverseKnowledgeGraph(graph, "WF-1", { expand: notWorkflows }).map((entry) => entry.id).sort(), ["REQ-1", "REQ-2", "RULE-1"]);
+});
+
 test("reports implementation and verification coverage with evidence paths", () => {
   const graph = createKnowledgeGraph({
     revision: "r2",

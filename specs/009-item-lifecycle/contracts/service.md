@@ -178,10 +178,10 @@ Errors: `VALIDATION_FAILED`, `NOT_FOUND`, `STORE_CORRUPT`.
 ### `async doctor()`
 
 ```js
--> { ok: boolean, checks: [{ name, ok, message, details }] }
+-> { ok: boolean, checks: [{ name, ok, level?, message, details }] }
 ```
 
-Runs every check below and never throws for a failed check. `ok` is `true` when every check is `ok`.
+Runs every check below and never throws for a failed check. `ok` is `true` when every check is `ok` or has `level: "warning"`.
 
 | `name` | Fails when | `details` |
 | --- | --- | --- |
@@ -193,6 +193,7 @@ Runs every check below and never throws for a failed check. `ok` is `true` when 
 | `counters` | A counter is lower than the largest ID in use for its prefix | `{ counters: [{ prefix, counter, maxInUse }] }` |
 | `lock` | `.spec/.lock` exists and is older than 10 minutes | `{ ageMs }` |
 | `changesets` | An `open` change set whose ID appears in a target item's `history` (partially applied) | `{ ids }` |
+| `tokens` | Warning only (`level: "warning"`, spec 026): an HTTP token has expired, expires within 14 days, or has no `tokenExpiresAt`. `ok: true` with message `skipped: agents.json unreadable` when `files-valid` already reports that file | `{ expired, expiringSoon, noExpiry }`, actor IDs |
 
 The CLI maps a failed `files-valid`, `audit-chain`, `references`, `counters` or `changesets` to exit 7 and a failed `node-version` or `lock` to exit 1 (spec 010).
 

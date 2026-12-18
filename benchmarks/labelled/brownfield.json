@@ -1,0 +1,401 @@
+{
+  "schemaVersion": 1,
+  "problem": "brownfield",
+  "description": "Candidate items reverse should propose from existing code (evaluation problem 7), including guard rules. Every guard that should become a rule is labelled; an unlabelled guard candidate counts as a false positive.",
+  "fixture": null,
+  "metric": "candidate",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "bf-001",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/loans.js"
+        ]
+      },
+      "expected": [
+        "requirement|src/loans.js#checkoutBook",
+        "requirement|src/loans.js#renewLoan",
+        "requirement|src/loans.js#returnBook",
+        "rule|src/loans.js#checkoutBook if member.status !== \"ACTIVE\"",
+        "rule|src/loans.js#checkoutBook if member.loans.length >= LOAN_LIMIT",
+        "rule|src/loans.js#checkoutBook if book.onLoan",
+        "rule|src/loans.js#renewLoan if loan.renewals >= MAX_RENEWALS",
+        "rule|src/loans.js#renewLoan if loan.reserved",
+        "rule|src/loans.js#returnBook if loan.returnedAt"
+      ],
+      "notes": "three operations and six guards"
+    },
+    {
+      "id": "bf-002",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/fines.js"
+        ]
+      },
+      "expected": [
+        "requirement|src/fines.js#calculateFine",
+        "requirement|src/fines.js#payFine",
+        "rule|src/fines.js#calculateFine if !loan.returnedAt",
+        "rule|src/fines.js#payFine if amountCents <= 0",
+        "rule|src/fines.js#payFine if amountCents > member.fineCents"
+      ],
+      "notes": "the calculateFine guard returns 0 instead of throwing; it is still a rule (no fine before return)"
+    },
+    {
+      "id": "bf-003",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/members.js"
+        ]
+      },
+      "expected": [
+        "requirement|src/members.js#registerMember",
+        "requirement|src/members.js#suspendMember",
+        "rule|src/members.js#registerMember if !data.email",
+        "rule|src/members.js#suspendMember if member.fineCents < SUSPEND_FINE_CENTS"
+      ]
+    },
+    {
+      "id": "bf-004",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/reservations.js"
+        ]
+      },
+      "expected": [
+        "requirement|src/reservations.js#reserveBook",
+        "requirement|src/reservations.js#cancelReservation",
+        "rule|src/reservations.js#reserveBook if !book.onLoan",
+        "rule|src/reservations.js#reserveBook if book.reservedBy",
+        "rule|src/reservations.js#cancelReservation if book.reservedBy !== member.id"
+      ]
+    },
+    {
+      "id": "bf-005",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/dates.js"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: date helpers are not requirements"
+    },
+    {
+      "id": "bf-006",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/routes.js"
+        ]
+      },
+      "expected": [
+        "api|src/routes.js#POST /loans",
+        "api|src/routes.js#POST /loans/:id/renew",
+        "api|src/routes.js#POST /loans/:id/return",
+        "api|src/routes.js#POST /members",
+        "api|src/routes.js#POST /members/:id/fines/payments"
+      ],
+      "notes": "registerRoutes only wires routes; it is not a requirement"
+    },
+    {
+      "id": "bf-007",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "src/notices.py"
+        ]
+      },
+      "expected": [
+        "requirement|src/notices.py#overdue_notice"
+      ],
+      "notes": "the Python threshold guard returns None; not labelled because Python guard extraction is out of scope (spec 013)"
+    },
+    {
+      "id": "bf-008",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "test/loans.test.js"
+        ]
+      },
+      "expected": [
+        "test-spec|test/loans.test.js#lends a book to an active member for 21 days",
+        "test-spec|test/loans.test.js#refuses a sixth loan",
+        "test-spec|test/loans.test.js#allows two renewals and refuses the third"
+      ]
+    },
+    {
+      "id": "bf-009",
+      "fixture": "benchmarks/fixtures/library-app",
+      "store": "none",
+      "input": {
+        "paths": [
+          "test/fines.test.js"
+        ]
+      },
+      "expected": [
+        "test-spec|test/fines.test.js#charges 25 cents per late day",
+        "test-spec|test/fines.test.js#caps the fine at 10 euros"
+      ]
+    },
+    {
+      "id": "bf-010",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "paths": [
+          "src/membership.js"
+        ]
+      },
+      "expected": [
+        "requirement|src/membership.js#requestClosure",
+        "requirement|src/membership.js#reopenMembership",
+        "rule|src/membership.js#requestClosure if member.state !== \"ACTIVE\"",
+        "rule|src/membership.js#reopenMembership if member.state !== \"CLOSED\""
+      ],
+      "notes": "closeMembership and its balance guard are covered by REQ-0001 and RULE-0001"
+    },
+    {
+      "id": "bf-011",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "paths": [
+          "src/routes.js"
+        ]
+      },
+      "expected": [
+        "api|src/routes.js#POST /members/:id/reopen",
+        "api|src/routes.js#POST /members/:id/transactions"
+      ],
+      "notes": "the close route is API-0001"
+    },
+    {
+      "id": "bf-012",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "paths": [
+          "src/transactions.js"
+        ]
+      },
+      "expected": [
+        "requirement|src/transactions.js#createTransaction",
+        "rule|src/transactions.js#createTransaction if !ALLOWED_STATES.includes(member.state)",
+        "rule|src/transactions.js#createTransaction if amount <= 0"
+      ],
+      "notes": "no requirement describes creating a transaction; REQ-0003 only has a contradicts link to it"
+    },
+    {
+      "id": "bf-013",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "paths": [
+          "test/membership.test.js"
+        ]
+      },
+      "expected": [
+        "test-spec|test/membership.test.js#closes a membership with zero balance"
+      ],
+      "notes": "no TEST item exists yet"
+    },
+    {
+      "id": "bf-014",
+      "files": {
+        "src/invoices.js": "export function mount(app) {\n  app.get(\"/invoices/:id\", (req, res) => res.json({}));\n  app.delete(\"/invoices/:id\", (req, res) => res.status(204).end());\n}\n"
+      },
+      "expected": [
+        "api|src/invoices.js#GET /invoices/:id",
+        "api|src/invoices.js#DELETE /invoices/:id"
+      ],
+      "input": {},
+      "notes": "mount only wires routes"
+    },
+    {
+      "id": "bf-015",
+      "files": {
+        "src/refunds.js": "export function approveRefund(refund, officer) {\n  if (refund.amount > 500 && !officer.canApproveLarge) throw new Error(\"Large refunds need a senior officer\");\n  return { ...refund, status: \"APPROVED\", approvedBy: officer.id };\n}\n"
+      },
+      "expected": [
+        "requirement|src/refunds.js#approveRefund",
+        "rule|src/refunds.js#approveRefund if refund.amount > 500 && !officer.canApproveLarge"
+      ],
+      "input": {}
+    },
+    {
+      "id": "bf-016",
+      "files": {
+        "src/format.js": "function formatCents(cents) {\n  return (cents / 100).toFixed(2);\n}\n\nconsole.log(formatCents(1999));\n"
+      },
+      "expected": [],
+      "input": {},
+      "notes": "negative: nothing is exported"
+    },
+    {
+      "id": "bf-017",
+      "files": {
+        "src/orders.ts": "export interface Order { id: string; total: number; status: string }\n\nexport function cancelOrder(order: Order): Order {\n  if (order.status === \"SHIPPED\") throw new Error(\"Shipped orders cannot be cancelled\");\n  return { ...order, status: \"CANCELLED\" };\n}\n"
+      },
+      "expected": [
+        "requirement|src/orders.ts#cancelOrder",
+        "rule|src/orders.ts#cancelOrder if order.status === \"SHIPPED\""
+      ],
+      "input": {},
+      "notes": "TypeScript; the interface is not a requirement"
+    },
+    {
+      "id": "bf-018",
+      "files": {
+        "src/pricing.py": "def apply_discount(order, percent):\n    if percent > 50:\n        raise ValueError(\"Discount above 50 percent needs approval\")\n    return order[\"total\"] * (100 - percent) / 100\n"
+      },
+      "expected": [
+        "requirement|src/pricing.py#apply_discount",
+        "rule|src/pricing.py#apply_discount if percent > 50"
+      ],
+      "input": {},
+      "notes": "Python raise guard"
+    },
+    {
+      "id": "bf-019",
+      "files": {
+        "src/rounding.py": "def _round_cents(value):\n    return round(value, 2)\n"
+      },
+      "expected": [],
+      "input": {},
+      "notes": "negative: a leading underscore marks a private Python function"
+    },
+    {
+      "id": "bf-020",
+      "files": {
+        "test/cart.test.js": "import test from \"node:test\";\n\ntest(\"rejects an empty cart\", () => {});\ntest(\"applies the member discount\", () => {});\n"
+      },
+      "expected": [
+        "test-spec|test/cart.test.js#rejects an empty cart",
+        "test-spec|test/cart.test.js#applies the member discount"
+      ],
+      "input": {}
+    },
+    {
+      "id": "bf-021",
+      "files": {
+        "src/parse.js": "export function parseAmount(text) {\n  if (typeof text !== \"string\") throw new TypeError(\"text must be a string\");\n  return Number(text);\n}\n"
+      },
+      "expected": [],
+      "input": {},
+      "notes": "negative: a parsing helper with a type check, not a business rule"
+    },
+    {
+      "id": "bf-022",
+      "files": {
+        "src/limits.js": "export const MAX_ITEMS = 50;\n"
+      },
+      "expected": [],
+      "input": {},
+      "notes": "negative: a constant only"
+    },
+    {
+      "id": "bf-023",
+      "files": {
+        "src/transfers.js": "export function transferFunds(from, to, amount) {\n  if (!from || !to) throw new Error(\"Both accounts are required\");\n  if (from.balance < amount) throw new Error(\"Insufficient funds\");\n  return { from: from.id, to: to.id, amount };\n}\n"
+      },
+      "expected": [
+        "requirement|src/transfers.js#transferFunds",
+        "rule|src/transfers.js#transferFunds if from.balance < amount"
+      ],
+      "input": {},
+      "notes": "the missing-argument check is not labelled as a business rule"
+    },
+    {
+      "id": "bf-024",
+      "files": {
+        "src/orders-router.js": "import express from \"express\";\n\nexport const router = express.Router();\nrouter.post(\"/orders\", (req, res) => res.status(201).json({}));\nrouter.get(\"/orders/:id\", (req, res) => res.json({}));\n"
+      },
+      "expected": [
+        "api|src/orders-router.js#POST /orders",
+        "api|src/orders-router.js#GET /orders/:id"
+      ],
+      "input": {},
+      "notes": "express.Router routes"
+    },
+    {
+      "id": "bf-025",
+      "files": {
+        "src/shipping.js": "export function shippingCost(order) {\n  if (order.total >= 50) return 0;\n  return 4.95;\n}\n"
+      },
+      "expected": [
+        "requirement|src/shipping.js#shippingCost",
+        "rule|src/shipping.js#shippingCost if order.total >= 50"
+      ],
+      "input": {},
+      "notes": "free shipping rule as an early return"
+    },
+    {
+      "id": "bf-026",
+      "files": {
+        "src/invoice-mail.js": "export async function sendInvoice(invoice, mailer) {\n  if (invoice.status !== \"FINAL\") throw new Error(\"Only final invoices can be sent\");\n  await mailer.send(invoice.customerEmail, invoice);\n}\n"
+      },
+      "expected": [
+        "requirement|src/invoice-mail.js#sendInvoice",
+        "rule|src/invoice-mail.js#sendInvoice if invoice.status !== \"FINAL\""
+      ],
+      "input": {}
+    },
+    {
+      "id": "bf-027",
+      "files": {
+        "src/tickets.js": "export const closeTicket = (ticket) => {\n  if (ticket.status === \"CLOSED\") throw new Error(\"Ticket is already closed\");\n  return { ...ticket, status: \"CLOSED\" };\n};\n"
+      },
+      "expected": [
+        "requirement|src/tickets.js#closeTicket",
+        "rule|src/tickets.js#closeTicket if ticket.status === \"CLOSED\""
+      ],
+      "input": {},
+      "notes": "exported arrow function"
+    },
+    {
+      "id": "bf-028",
+      "files": {
+        "test/helpers.js": "export function makeMember() {\n  return { id: \"M1\", status: \"ACTIVE\" };\n}\n"
+      },
+      "expected": [],
+      "input": {},
+      "notes": "negative: a test helper, not product code"
+    },
+    {
+      "id": "bf-029",
+      "files": {
+        "src/refund-routes.js": "export function routes(app, requireOfficer) {\n  app.post(\"/refunds/:id/approve\", requireOfficer, (req, res) => res.json({}));\n}\n"
+      },
+      "expected": [
+        "api|src/refund-routes.js#POST /refunds/:id/approve"
+      ],
+      "input": {},
+      "notes": "route with middleware"
+    },
+    {
+      "id": "bf-030",
+      "files": {
+        "src/accounts.py": "def open_account(customer):\n    if customer.get(\"age\", 0) < 18:\n        raise ValueError(\"Customers must be adults\")\n    return {\"customer\": customer[\"id\"], \"status\": \"OPEN\"}\n\n\ndef close_account(account):\n    return {**account, \"status\": \"CLOSED\"}\n"
+      },
+      "expected": [
+        "requirement|src/accounts.py#open_account",
+        "requirement|src/accounts.py#close_account",
+        "rule|src/accounts.py#open_account if customer.get(\"age\", 0) < 18"
+      ],
+      "input": {}
+    }
+  ]
+}

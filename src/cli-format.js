@@ -112,9 +112,15 @@ function formatAudit(value) {
   return lines(rows);
 }
 
+function tokenExpiry(entry) {
+  if (entry.expiresAt === null) return "no expiry";
+  return `${entry.expired ? "expired" : "expires"} ${entry.expiresAt}`;
+}
+
 function formatDoctor(value) {
   return lines(value.checks.map((check) => {
     if (check.ok) return `ok    ${check.name}`;
+    if (check.level === "warning") return `warn  ${check.name}  ${check.message}`;
     if (String(check.message).startsWith("skipped:")) return `skip  ${check.name}`;
     return `FAIL  ${check.name}  ${check.message}`;
   }));
@@ -244,10 +250,10 @@ const FORMATS = {
   status: formatStatus,
   audit: formatAudit,
   doctor: formatDoctor,
-  "token-create": (value) => ({ stdout: `${value.token}\n`, stderr: "Store it now. It is shown once.\n" }),
+  "token-create": (value) => ({ stdout: `${value.token}\n`, stderr: `Store it now. It is shown once. It expires ${value.expiresAt}.\n` }),
   "token-revoke": (value) => lines([value.revoked ? `revoked ${value.actor}` : `no token for ${value.actor}`]),
   "token-list": (value) => lines(value.map((entry) =>
-    `${entry.id}  ${entry.kind}  ${entry.hasToken ? "token" : "no token"}${entry.permissions ? `  ${entry.permissions.join(",")}` : ""}`))
+    `${entry.id}  ${entry.kind}  ${entry.hasToken ? `token  ${tokenExpiry(entry)}` : "no token"}${entry.permissions ? `  ${entry.permissions.join(",")}` : ""}`))
 };
 
 // Returns { stdout, stderr } strings.

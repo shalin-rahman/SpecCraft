@@ -154,6 +154,12 @@ test("agents.json rejects approve", () => {
   assert.ok(validateAgents({ actors: [{ ...agent, permissions: ["read", "propose", "review"] }], defaultAgentPermissions: ["read"] }));
 });
 
+test("agents.json accepts a token expiry timestamp and rejects a bad one", () => {
+  const actor = { id: "human:ana", kind: "human", createdAt: T, tokenHash: `sha256:${"a".repeat(64)}` };
+  assert.ok(validateAgents({ actors: [{ ...actor, tokenExpiresAt: T }] }));
+  assert.ok(failures(() => validateAgents({ actors: [{ ...actor, tokenExpiresAt: "next spring" }] })).some((entry) => entry.path === "actors[0].tokenExpiresAt"));
+});
+
 test("project schemaVersion", () => {
   const fields = failures(() => validateProject({ ...fixture("project.json"), schemaVersion: 2 }));
   hasFailure(fields, "schemaVersion", "enum");

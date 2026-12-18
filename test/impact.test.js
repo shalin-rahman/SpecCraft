@@ -7,6 +7,7 @@ import { mergeTraversals, startNodesForPaths } from "../src/impact.js";
 import { createSpecService } from "../src/spec-service.js";
 import { stableStringify } from "../src/stable-json.js";
 import { FIXED_CLOCK, HUMAN, copyFixture } from "./helpers/spec-fixture.js";
+import { withLibrary } from "./helpers/library-fixture.js";
 
 async function withFixture(fn) {
   const { dir, cleanup } = await copyFixture();
@@ -113,19 +114,24 @@ test("REQ-0004 entry has linkStatus proposed", () => withFixture(async (dir, ser
   assert.equal(report.summary.proposedOnly, 1);
 }));
 
-test("impact paths src/membership.js makes REQ-0001 direct via LINK-0004 and reaches REQ-0003 at distance 4", () => withFixture(async (dir, service) => {
+// Spec 023 (D-39): before, this walked routes.js -> transactions.js and reached REQ-0003 at distance 4. Imports are now
+// walked one level from the changed file only, so REQ-0003 (transactions) is no longer reported.
+test("impact paths src/membership.js makes REQ-0001 direct via LINK-0004 and stops at one level of imports", () => withFixture(async (dir, service) => {
   const report = await service.impact({ paths: ["src/membership.js"] });
   const req1 = entry(report, "REQ-0001");
   assert.equal(req1.severity, "direct");
   assert.deepEqual(req1.path, [
     { from: "REQ-0001", type: "implemented-in", to: "code:src/membership.js#closeMembership", link: "LINK-0004", status: "approved" }
   ]);
-  for (const id of ["API-0001", "WF-0001", "RULE-0001", "REQ-0003", "REQ-0004"]) assert.equal(entry(report, id).severity, "indirect", id);
-  assert.equal(entry(report, "REQ-0003").distance, 4);
-  assert.equal(entry(report, "REQ-0003").linkStatus, "proposed");
+  for (const id of ["API-0001", "WF-0001", "RULE-0001", "REQ-0004"]) assert.equal(entry(report, id).severity, "indirect", id);
+  assert.ok(!report.affected.some((candidate) => candidate.id === "REQ-0003"));
   assert.equal(entry(report, "REQ-0004").linkStatus, "proposed");
-  assert.deepEqual(report.summary, { items: 6, direct: 1, indirect: 5, links: 7, tests: 2, changesets: 0, proposedOnly: 2 });
-  assert.equal(report.message, "6 items affected (1 direct), 2 tests, 0 open changesets.");
+  assert.deepEqual(report.summary, { items: 5, direct: 1, indirect: 4, links: 6, tests: 2, changesets: 0, proposedOnly: 1 });
+  assert.equal(report.message, "5 items affected (1 direct), 2 tests, 0 open changesets.");
+  assert.deepEqual(report.tests.map((test) => [test.id, test.via]), [
+    ["code:test/membership.test.js", "imports"],
+    ["code:test/membership.test.js#test:closes a membership with zero balance", "defines"]
+  ]);
   assert.deepEqual(report.changedCode, [{
     path: "src/membership.js", change: "changed",
     symbols: ["code:src/membership.js#closeMembership", "code:src/membership.js#reopenMembership", "code:src/membership.js#requestClosure"]
@@ -143,7 +149,7 @@ test("indirect entries carry a full link path", () => withFixture(async (dir, se
       assert.ok(shared.length > 0, `${item.id} step ${index} joins the previous step`);
     }
   }
-  assert.deepEqual(entry(report, "REQ-0003").path.map((part) => part.link ?? part.type), ["imports", "imports", "defines", "LINK-0006"]);
+  assert.deepEqual(entry(report, "REQ-0004").path.map((part) => part.link ?? part.type), ["LINK-0004", "LINK-0005"]);
 }));
 
 test("tests list holds the zero-balance test", () => withFixture(async (dir, service) => {
@@ -289,7 +295,8 @@ test("impact prints message line", () => withFixture(async (dir) => {
   assert.equal(result.stdout.split("\n")[0], "4 items affected (4 direct), 2 tests, 0 open changesets.");
   assert.match(result.stdout, /^REQ-0004 {2}direct {2}1 {2}proposed {2}LINK-0005$/m);
   const paths = await runCli(["impact", "--paths", "src/membership.js"], { cwd: dir });
-  assert.match(paths.stdout, /^REQ-0003 {2}indirect {2}4 {2}proposed {2}LINK-0006$/m);
+  assert.match(paths.stdout, /^REQ-0004 {2}indirect {2}2 {2}proposed {2}LINK-0004,LINK-0005$/m);
+  assert.doesNotMatch(paths.stdout, /^REQ-0003 /m); // spec 023: imports are walked one level only
 }));
 
 test("impact --json prints report", () => withFixture(async (dir, service) => {
@@ -339,4 +346,23 @@ test("trace exits 2 on bad depth and 3 on unknown id", () => withFixture(async (
   }
   assert.equal((await runCli(["trace", "REQ-0999"], { cwd: dir })).code, 3);
   assert.equal((await runCli(["trace"], { cwd: dir })).code, 2);
+}));
+
+// Spec 023: impact stops at hub items, code files, `calls` and `imports` edges, and starts from one level of importers.
+const affectedIds = (report) => report.affected.map((entry) => entry.id);
+
+test("impact of a requirement does not spread through its workflow or code file", () => withLibrary(async (service) => {
+  const ids = affectedIds(await service.impact({ id: "REQ-0001" }));
+  for (const id of ["RULE-0001", "WF-0001", "API-0001", "REQ-0002"]) assert.ok(ids.includes(id), `${id} missing from ${ids}`);
+  for (const id of ["REQ-0003", "REQ-0008", "API-0002", "API-0003", "RULE-0003"]) assert.ok(!ids.includes(id), `${id} should not be affected`);
+}));
+
+test("impact of a workflow still follows the workflow itself", () => withLibrary(async (service) => {
+  const ids = affectedIds(await service.impact({ id: "WF-0001" }));
+  for (const id of ["REQ-0001", "REQ-0003", "REQ-0008"]) assert.ok(ids.includes(id), `${id} missing from ${ids}`);
+}));
+
+test("impact of a changed file reaches requirements in the files that import it", () => withLibrary(async (service) => {
+  const ids = affectedIds(await service.impact({ paths: ["src/dates.js"] }));
+  for (const id of ["REQ-0001", "REQ-0003", "REQ-0008"]) assert.ok(ids.includes(id), `${id} missing from ${ids}`);
 }));

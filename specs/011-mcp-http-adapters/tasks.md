@@ -20,7 +20,7 @@ Checked against the code before implementation. Resolutions apply to the tasks b
 | A6 | `getItem` already returns `{ item, links }`; wrapping it again would give `{ item: { item } }` | `spec-requirement-get` and `spec-item-get` pass the `getItem` result through. `spec-item-get` wraps `LINK-` and `CS-` records as `{ item }` |
 | A7 | `getProject` returns `{ project, counts: { byType, byStatus }, links, changesets, agents }`, not the shape in contract 4.1 | Passed through unchanged (contract §2: `structuredContent` is the service return value) |
 | A8 | Spec 017 methods are still service stubs that throw `INTERNAL` | Routes are registered; they answer 500 `INTERNAL` with the stub message until spec 017 lands |
-| A9 | `POST /api/init` needs a token, and tokens live in `.spec/agents.json`, so it cannot be called on a store with no `agents.json` | Kept as specified (D-29); `speccraft init` is the way to create a store |
+| A9 | `POST /api/init` needs a token, and tokens live in `.spec/agents.json`, so it cannot be called on a store with no `agents.json` | Route removed 2026-12-18 (D-43, supersedes D-37). Before that: kept as specified (D-29); `speccraft init` is the way to create a store |
 
 ## Phase 1: Schema validator
 

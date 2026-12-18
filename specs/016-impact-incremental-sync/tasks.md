@@ -66,7 +66,8 @@ Checked against the code before implementation. Resolutions apply to the tasks b
 
 ## Phase 5: Labelled set, docs, converge
 
-- [ ] T013 If spec 019 is built, add `benchmarks/labelled/change-impact.json` with at least 20 cases (both input forms, two fixtures), in the spec 019 format with `reviewStatus: "draft"`. Add recall and precision to the spec 019 bench, and the incremental-sync timing case (50 changed files on the 10k fixture). Otherwise record the set and the timing case as open in this file; spec 019 task T017 drafts them. **Deferred to spec 019 (D-34).**
+- [x] T013 If spec 019 is built, add `benchmarks/labelled/change-impact.json` with at least 20 cases (both input forms, two fixtures), in the spec 019 format with `reviewStatus: "draft"`. Add recall and precision to the spec 019 bench, and the incremental-sync timing case (50 changed files on the 10k fixture). Otherwise record the set and the timing case as open in this file; spec 019 task T017 drafts them. **Deferred to spec 019 (D-34).**
+  - Done by spec 019 on 2026-12-18 (its tasks T013, T016, T017). `benchmarks/labelled/change-impact.json`: 20 draft cases, 14 on `benchmarks/fixtures/library-app` and 6 on the membership fixture, both input forms. `npm run bench:quality` scores them. First run: recall 0.85 (passes), precision 0.40 (fails the 0.70 target), so SC-004 is not met yet. The incremental-sync timing is metric `incrementalSyncMs` in `npm run bench` (3.7 s at 10k on 2026-12-17; see spec 019 T014). The labels still need a person's review (spec 019 T018).
 - [x] T014 Update `docs/user-guide.md`: impact command, `--changed`, `.spec/.cache/scan.json`, `settings.scan`, the new 10,000 default. If spec 019 is built, add the same to `CHANGELOG.md` under `Unreleased`; otherwise record the changelog entry as open in this file.
 - [x] T015 Run `npm test` and `git diff --check`. Record the results here.
 - [x] T016 (added 2026-12-16) Wire CLI `speccraft trace <ID> [--depth n] [--json]`, which spec 010 cli-commands.md assigns to this spec and T011 missed. Code endpoints in a trace get `type: "code"`, since trace does not parse code. Update FR-011, the plan, the data model and `docs/user-guide.md`. Tests: `trace gives code endpoints type code and no status`, `trace prints count line and one row per node`, `trace --json prints the service result`, `trace exits 2 on bad depth and 3 on unknown id`.
@@ -85,7 +86,7 @@ Checked against the code before implementation. Resolutions apply to the tasks b
 | T013 incremental sync timing | 50 changed files on the 10k fixture (SC-002) | Spec 019 is not built (D-34) | Spec 019 task T013, metric `incrementalSyncMs` in its data model |
 | T014 `CHANGELOG.md` entry | The scan cap is now `settings.scan.maxFiles`, default 10,000, up from a fixed 2,000 | No changelog yet | Spec 019 task T007 |
 
-SC-002 and SC-004 are not measured until the spec 019 items run. When spec 019 does this work, tick T013 here and run `npm run progress`.
+SC-002 and SC-004 are not measured until the spec 019 items run. When spec 019 does this work, tick T013 here and run `npm run progress`. Update 2026-12-18: both are measured now; see T013.
 
 ## Notes
 

@@ -7,8 +7,8 @@ import { traverseKnowledgeGraph } from "./knowledge-graph.js";
 import { redactSecrets } from "./redaction.js";
 import { SpecError } from "./spec-errors.js";
 import { CODE_PREFIX, buildSpecGraph } from "./spec-graph.js";
-import { extractTerms } from "./spec-vs-code.js";
-import { estimateTokens } from "./token-estimate.js";
+import { extractTerms, implementationEnd, suggestImplementation } from "./spec-vs-code.js";
+import { estimateTokens, TOKEN_ESTIMATOR } from "./token-estimate.js";
 
 export const CONTEXT_DEPTH = 3;
 export const TRAVERSAL_MAX_NODES = 5000;
@@ -18,6 +18,9 @@ export const MARGIN = 0.1;
 export const MAX_EXCERPT_LINES = 60;
 export const MIN_SCORE = 0.05;
 export const TASK_BOOST = 0.25;
+// Spec 024: suggested code for a requirement with no approved implementation link.
+export const SUGGESTED_WEIGHT = 0.3;
+export const SUGGESTED_LIMIT = 3;
 
 export const DISTANCE_WEIGHT = Object.freeze({ 1: 1, 2: 0.6, 3: 0.35 });
 export const OTHER_LINK_WEIGHT = 0.4;
@@ -37,7 +40,7 @@ export const FRESHNESS_WEIGHT = Object.freeze({ current: 1, stale: 0.5 });
 const CONSTRAINT_LINK_TYPES = new Set(["governed-by", "constrained-by", "requires"]);
 const CONFLICT_LINK_STATUSES = new Set(["proposed", "approved"]);
 const CLOSED_ITEM_STATUSES = new Set(["rejected", "deprecated"]);
-const SECTION_ORDER = ["target", "conflicts", "constraints", "related", "code", "tests"];
+const SECTION_ORDER = ["target", "conflicts", "constraints", "related", "code", "suggested", "tests"];
 const SEPARATOR = "\n\n";
 const FENCE_LANGUAGE = { js: "js", mjs: "js", cjs: "js", jsx: "jsx", ts: "ts", tsx: "tsx", mts: "ts", cts: "ts", py: "python" };
 
@@ -275,7 +278,7 @@ const manifestPath = (steps) => steps.map(({ from, type, to, link }) => (link ? 
 // codeInfo(codeRef) → { kind, path, line, endLine, test } | null; readGuarded(path) → string | null.
 export async function compileContextPackage({
   target, task = null, budget, items, links, findings = [], verificationState = null, verification = "not-run",
-  codeInfo = () => null, readGuarded = async () => null, revisions = {}, maxNodes = TRAVERSAL_MAX_NODES
+  codeInfo = () => null, readGuarded = async () => null, revisions = {}, maxNodes = TRAVERSAL_MAX_NODES, symbols = []
 }) {
   const itemsById = new Map(items.map((item) => [item.id, item]));
   const targetItem = itemsById.get(target);
@@ -377,13 +380,21 @@ export async function compileContextPackage({
     }
   }
 
+  for (const entry of await suggestedEntries({ targetItem, links, symbols, codeInfo, readGuarded })) {
+    if (mandatoryIds.has(entry.id) || ranked.some((other) => other.id === entry.id)) continue;
+    ranked.push(entry);
+  }
+
   const header = renderHeader({ target, task });
   const { included, dropped } = selectWithinBudget({ header, mandatory, ranked, budget, usableBudget });
 
   const bySection = (a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section) || b.score - a.score || compareText(a.id, b.id);
   const ordered = [...included].sort(bySection);
   const rendered = [header, ...ordered.map((entry) => entry.text)].join(SEPARATOR);
-  const sections = Object.fromEntries(SECTION_ORDER.map((name) => [name, ordered.filter((entry) => entry.section === name).map((entry) => entry.id)]));
+  // `suggested` appears only when used, so packages without suggestions keep their shape (spec 024 FR-006).
+  const sections = Object.fromEntries(SECTION_ORDER
+    .map((name) => [name, ordered.filter((entry) => entry.section === name).map((entry) => entry.id)])
+    .filter(([name, ids]) => name !== "suggested" || ids.length > 0));
 
   return {
     schemaVersion: 1,
@@ -392,6 +403,7 @@ export async function compileContextPackage({
     budget,
     usableBudget,
     estimatedTokens: estimateTokens(rendered),
+    estimator: TOKEN_ESTIMATOR,
     storeRevision: revisions.storeRevision ?? null,
     codeRevision: revisions.codeRevision ?? null,
     verification,
@@ -400,11 +412,45 @@ export async function compileContextPackage({
     included: ordered.map((entry) => {
       const out = { id: entry.id, kind: entry.kind, section: entry.section, score: entry.score, tokens: entry.tokens, reason: entry.reason, path: entry.path };
       if (entry.kind === "code" && entry.section !== "conflicts") out.excerpt = entry.excerpt === true;
+      if (entry.suggested) out.suggested = true;
       return out;
     }),
     dropped: dropped.sort((a, b) => b.score - a.score || compareText(a.id, b.id)),
     rendered
   };
+}
+
+// Spec 024: for a requirement target with no approved implementation link, sync's suggestions (proposed links,
+// then title-matching exported symbols) become low-weight entries marked as not approved.
+async function suggestedEntries({ targetItem, links, symbols, codeInfo, readGuarded }) {
+  if (targetItem.type !== "requirement") return [];
+  const target = targetItem.id;
+  const live = links.filter((link) => implementationEnd(link, target) !== null);
+  if (live.some((link) => link.status === "approved")) return [];
+  const proposed = live.filter((link) => link.status === "proposed")
+    .sort((a, b) => compareText(a.id, b.id))
+    .map((link) => ({ link: link.id, code: implementationEnd(link, target) }));
+  const entries = [];
+  const seen = new Set();
+  for (const suggestion of suggestImplementation({ title: targetItem.title, proposed, symbols })) {
+    if (seen.has(suggestion.code)) continue;
+    seen.add(suggestion.code);
+    if (entries.length >= SUGGESTED_LIMIT) break;
+    const source = suggestion.source === "proposed-link" ? `proposed link ${suggestion.link}` : `title words match (score ${suggestion.score})`;
+    const note = `Suggested code, not approved: ${source}.`;
+    const info = codeInfo(suggestion.code);
+    const rendered = await renderCode(suggestion.code, { info, readGuarded });
+    const base = { id: suggestion.code, kind: "code", section: "suggested", suggested: true, score: round4(SUGGESTED_WEIGHT * suggestion.score), path: [] };
+    if (!rendered.available) {
+      entries.push({ ...base, reason: "file-unavailable", text: `${rendered.text}\n${note}`, excerpt: false });
+    } else {
+      entries.push({
+        ...base, reason: "suggested", text: `${rendered.text}\n${note}`, excerpt: true,
+        fallbackText: `${renderCodeReference(suggestion.code, { info: rendered.info })}\n${note}`
+      });
+    }
+  }
+  return entries;
 }
 
 function renderHeader({ target, task }) {

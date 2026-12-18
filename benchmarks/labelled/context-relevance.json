@@ -1,0 +1,408 @@
+{
+  "schemaVersion": 1,
+  "problem": "context-relevance",
+  "description": "What a 4,000-token context package for one item must include and must leave out (product scope §8 context target). Two fixtures. The target itself is neutral.",
+  "fixture": "benchmarks/fixtures/library-app",
+  "metric": "context",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "ctx-001",
+      "input": {
+        "target": "REQ-0001",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0001=>RULE-0001",
+          "REQ-0001=>API-0001",
+          "REQ-0001=>code:src/loans.js#checkoutBook",
+          "REQ-0001=>code:test/loans.test.js"
+        ],
+        "irrelevant": [
+          "REQ-0001=>RULE-0003",
+          "REQ-0001=>API-0002",
+          "REQ-0001=>API-0003",
+          "REQ-0001=>code:src/loans.js#renewLoan",
+          "REQ-0001=>code:src/loans.js#returnBook",
+          "REQ-0001=>REQ-0011",
+          "REQ-0001=>ADR-0001",
+          "REQ-0001=>RULE-0004"
+        ]
+      },
+      "notes": "renewal and return code is not needed to change lending"
+    },
+    {
+      "id": "ctx-002",
+      "input": {
+        "target": "REQ-0002",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0002=>RULE-0002",
+          "REQ-0002=>code:src/loans.js#checkoutBook",
+          "REQ-0002=>code:test/loans.test.js"
+        ],
+        "irrelevant": [
+          "REQ-0002=>RULE-0003",
+          "REQ-0002=>API-0002",
+          "REQ-0002=>API-0003",
+          "REQ-0002=>code:src/loans.js#renewLoan",
+          "REQ-0002=>code:src/loans.js#returnBook",
+          "REQ-0002=>REQ-0011",
+          "REQ-0002=>RULE-0004"
+        ]
+      }
+    },
+    {
+      "id": "ctx-003",
+      "input": {
+        "target": "REQ-0003",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0003=>RULE-0003",
+          "REQ-0003=>API-0002",
+          "REQ-0003=>code:src/loans.js#renewLoan",
+          "REQ-0003=>code:test/loans.test.js"
+        ],
+        "irrelevant": [
+          "REQ-0003=>RULE-0004",
+          "REQ-0003=>API-0003",
+          "REQ-0003=>code:src/loans.js#returnBook",
+          "REQ-0003=>REQ-0011",
+          "REQ-0003=>ADR-0001"
+        ]
+      },
+      "notes": "the renewal test has no link"
+    },
+    {
+      "id": "ctx-004",
+      "input": {
+        "target": "REQ-0004",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0004=>RULE-0004",
+          "REQ-0004=>code:src/fines.js#calculateFine",
+          "REQ-0004=>code:test/fines.test.js"
+        ],
+        "irrelevant": [
+          "REQ-0004=>RULE-0001",
+          "REQ-0004=>RULE-0002",
+          "REQ-0004=>API-0001",
+          "REQ-0004=>code:src/loans.js#checkoutBook",
+          "REQ-0004=>REQ-0011"
+        ]
+      },
+      "notes": "ADR-0001 is neutral background"
+    },
+    {
+      "id": "ctx-005",
+      "input": {
+        "target": "REQ-0005",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0005=>API-0004",
+          "REQ-0005=>code:src/fines.js#payFine"
+        ],
+        "irrelevant": [
+          "REQ-0005=>RULE-0001",
+          "REQ-0005=>RULE-0002",
+          "REQ-0005=>REQ-0011",
+          "REQ-0005=>code:src/loans.js#checkoutBook"
+        ]
+      },
+      "notes": "payFine has no link"
+    },
+    {
+      "id": "ctx-006",
+      "input": {
+        "target": "REQ-0006",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0006=>code:src/members.js#registerMember"
+        ],
+        "irrelevant": [
+          "REQ-0006=>RULE-0004",
+          "REQ-0006=>API-0001",
+          "REQ-0006=>REQ-0011"
+        ]
+      }
+    },
+    {
+      "id": "ctx-007",
+      "input": {
+        "target": "REQ-0007",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0007=>code:src/reservations.js#reserveBook"
+        ],
+        "irrelevant": [
+          "REQ-0007=>RULE-0004",
+          "REQ-0007=>REQ-0006",
+          "REQ-0007=>REQ-0011"
+        ]
+      },
+      "notes": "REQ-0003 (no renewal of reserved books) is neutral"
+    },
+    {
+      "id": "ctx-008",
+      "input": {
+        "target": "REQ-0008",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0008=>API-0003",
+          "REQ-0008=>WF-0001",
+          "REQ-0008=>code:src/loans.js#returnBook"
+        ],
+        "irrelevant": [
+          "REQ-0008=>RULE-0001",
+          "REQ-0008=>RULE-0002",
+          "REQ-0008=>RULE-0003",
+          "REQ-0008=>API-0002",
+          "REQ-0008=>code:src/loans.js#renewLoan",
+          "REQ-0008=>REQ-0011"
+        ]
+      }
+    },
+    {
+      "id": "ctx-009",
+      "input": {
+        "target": "REQ-0009",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0009=>code:src/members.js#suspendMember"
+        ],
+        "irrelevant": [
+          "REQ-0009=>API-0001",
+          "REQ-0009=>RULE-0003",
+          "REQ-0009=>REQ-0011"
+        ]
+      },
+      "notes": "fine requirements are neutral"
+    },
+    {
+      "id": "ctx-010",
+      "input": {
+        "target": "REQ-0010",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0010=>code:src/notices.py#overdue_notice@4"
+        ],
+        "irrelevant": [
+          "REQ-0010=>RULE-0002",
+          "REQ-0010=>API-0004",
+          "REQ-0010=>REQ-0011"
+        ]
+      }
+    },
+    {
+      "id": "ctx-011",
+      "input": {
+        "target": "RULE-0004",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "RULE-0004=>REQ-0004",
+          "RULE-0004=>ADR-0001",
+          "RULE-0004=>code:src/fines.js#calculateFine"
+        ],
+        "irrelevant": [
+          "RULE-0004=>RULE-0001",
+          "RULE-0004=>API-0001",
+          "RULE-0004=>REQ-0011"
+        ]
+      }
+    },
+    {
+      "id": "ctx-012",
+      "input": {
+        "target": "WF-0001",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "WF-0001=>REQ-0001",
+          "WF-0001=>REQ-0003",
+          "WF-0001=>REQ-0008"
+        ],
+        "irrelevant": [
+          "WF-0001=>RULE-0004",
+          "WF-0001=>ADR-0001",
+          "WF-0001=>REQ-0011"
+        ]
+      }
+    },
+    {
+      "id": "ctx-013",
+      "input": {
+        "target": "API-0001",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "API-0001=>REQ-0001",
+          "API-0001=>code:src/loans.js#checkoutBook"
+        ],
+        "irrelevant": [
+          "API-0001=>RULE-0004",
+          "API-0001=>REQ-0011",
+          "API-0001=>API-0004"
+        ]
+      }
+    },
+    {
+      "id": "ctx-014",
+      "input": {
+        "target": "REQ-0011",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [],
+        "irrelevant": [
+          "REQ-0011=>REQ-0001",
+          "REQ-0011=>RULE-0001",
+          "REQ-0011=>API-0001",
+          "REQ-0011=>code:src/loans.js#checkoutBook"
+        ]
+      },
+      "notes": "nothing implements catalogue search; only false inclusion counts"
+    },
+    {
+      "id": "ctx-015",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "target": "REQ-0001",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0001=>RULE-0001",
+          "REQ-0001=>WF-0001",
+          "REQ-0001=>API-0001",
+          "REQ-0001=>code:src/membership.js#closeMembership",
+          "REQ-0001=>code:test/membership.test.js",
+          "REQ-0001=>REQ-0004"
+        ],
+        "irrelevant": [
+          "REQ-0001=>code:src/membership.js#reopenMembership"
+        ]
+      },
+      "notes": "REQ-0004 has a proposed contradicts link"
+    },
+    {
+      "id": "ctx-016",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "target": "REQ-0002",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0002=>REQ-0001",
+          "REQ-0002=>WF-0001"
+        ],
+        "irrelevant": [
+          "REQ-0002=>code:src/transactions.js#createTransaction",
+          "REQ-0002=>REQ-0003"
+        ]
+      },
+      "notes": "no links; closure context is what an agent needs"
+    },
+    {
+      "id": "ctx-017",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "target": "REQ-0003",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0003=>code:src/transactions.js#createTransaction",
+          "REQ-0003=>REQ-0004"
+        ],
+        "irrelevant": [
+          "REQ-0003=>RULE-0001",
+          "REQ-0003=>API-0001",
+          "REQ-0003=>code:src/membership.js#closeMembership"
+        ]
+      }
+    },
+    {
+      "id": "ctx-018",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "target": "REQ-0004",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "REQ-0004=>REQ-0001",
+          "REQ-0004=>code:src/transactions.js#createTransaction",
+          "REQ-0004=>REQ-0003"
+        ],
+        "irrelevant": [
+          "REQ-0004=>API-0001",
+          "REQ-0004=>code:test/membership.test.js"
+        ]
+      }
+    },
+    {
+      "id": "ctx-019",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "target": "RULE-0001",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "RULE-0001=>REQ-0001",
+          "RULE-0001=>code:src/membership.js#closeMembership"
+        ],
+        "irrelevant": [
+          "RULE-0001=>code:src/transactions.js#createTransaction",
+          "RULE-0001=>REQ-0003"
+        ]
+      }
+    },
+    {
+      "id": "ctx-020",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "target": "WF-0001",
+        "budget": 4000
+      },
+      "expected": {
+        "mustInclude": [
+          "WF-0001=>REQ-0001",
+          "WF-0001=>code:src/membership.js#requestClosure",
+          "WF-0001=>code:src/membership.js#closeMembership"
+        ],
+        "irrelevant": [
+          "WF-0001=>code:src/transactions.js#createTransaction",
+          "WF-0001=>REQ-0003",
+          "WF-0001=>REQ-0004"
+        ]
+      }
+    }
+  ]
+}

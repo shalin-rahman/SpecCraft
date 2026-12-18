@@ -558,10 +558,34 @@ describe("evidence", () => {
 describe("doctor", () => {
   const check = (report, name) => report.checks.find((entry) => entry.name === name);
 
+  test("tokens check warns about expired, expiring and unexpiring tokens without failing", async () => {
+    const { dir, human } = await setup();
+    const at = (days) => new Date(Date.parse(FIXED_TIME) + days * 24 * 60 * 60 * 1000).toISOString();
+    const hash = (n) => `sha256:${String(n).repeat(64)}`;
+    const write = (actors) => writeFile(join(dir, ".spec", "agents.json"), JSON.stringify({ actors: actors.map((entry) => ({ kind: entry.id.split(":")[0], createdAt: FIXED_TIME, ...entry })) }));
+    await write([
+      { id: "human:old", tokenHash: hash(1), tokenExpiresAt: at(-1) },
+      { id: "human:soon", tokenHash: hash(2), tokenExpiresAt: at(10) },
+      { id: "agent:legacy", tokenHash: hash(3) },
+      { id: "agent:fine", tokenHash: hash(4), tokenExpiresAt: at(60) },
+      { id: "agent:none" }
+    ]);
+    let report = await human.doctor();
+    const tokensCheck = report.checks.find((entry) => entry.name === "tokens");
+    assert.equal(tokensCheck.level, "warning");
+    assert.deepEqual(tokensCheck.details, { expired: ["human:old"], expiringSoon: ["human:soon"], noExpiry: ["agent:legacy"] });
+    assert.equal(report.ok, true);
+    const { doctorExitCode } = await import("../src/cli.js");
+    assert.equal(doctorExitCode(report), 0);
+    await write([{ id: "agent:fine", tokenHash: hash(4), tokenExpiresAt: at(60) }]);
+    report = await human.doctor();
+    assert.deepEqual(report.checks.find((entry) => entry.name === "tokens"), { name: "tokens", ok: true, message: "ok", details: {} });
+  });
+
   test("clean fixture", async () => {
     const { human } = await setup();
     const report = await human.doctor();
-    assert.equal(report.checks.length, 8);
+    assert.equal(report.checks.length, 9);
     assert.deepEqual(report.checks.filter((entry) => !entry.ok), []);
     assert.equal(report.ok, true);
   });

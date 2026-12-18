@@ -220,11 +220,16 @@ const isApprovedItem = (ctx, id, types) => {
 
 // Implementation links of a requirement with the given status: item -> code (implemented-by, implemented-in) or
 // code -> item (implements).
+// The code end of an implementation link of the requirement, or null for any other link.
+export function implementationEnd(link, requirementId) {
+  if (link.from === requirementId && IMPLEMENTATION_FROM_ITEM.has(link.type) && isCodeRef(link.to)) return link.to;
+  if (link.to === requirementId && link.type === "implements" && isCodeRef(link.from)) return link.from;
+  return null;
+}
+
 function implementationLinks(ctx, requirementId, status) {
-  return (ctx.linksByEnd.get(requirementId) ?? []).filter((link) => link.status === status && (
-    (link.from === requirementId && IMPLEMENTATION_FROM_ITEM.has(link.type) && isCodeRef(link.to)) ||
-    (link.to === requirementId && link.type === "implements" && isCodeRef(link.from))
-  )).map((link) => ({ link: link.id, code: link.from === requirementId ? link.to : link.from, record: link }));
+  return (ctx.linksByEnd.get(requirementId) ?? []).filter((link) => link.status === status && implementationEnd(link, requirementId) !== null)
+    .map((link) => ({ link: link.id, code: implementationEnd(link, requirementId), record: link }));
 }
 
 // A test link counts only when its code end is a test node or sits in a test file.
@@ -321,23 +326,39 @@ function staleOf(ctx, links) {
 }
 
 function exportedSymbols(ctx) {
-  return ctx.symbols.filter((symbol) => symbol.exported === true && !symbol.isTest && UNDOCUMENTED_KINDS.has(symbol.kind));
+  return candidateSymbols(ctx.symbols);
 }
 
-function candidatesOf(ctx, requirement) {
-  const proposed = implementationLinks(ctx, requirement.id, "proposed").map(({ link, code }) => ({ link, code }));
-  const titleTerms = extractTerms(requirement.title);
+// Symbols that may be suggested as an implementation: exported, not in a test, a function, class or method.
+export function candidateSymbols(symbols) {
+  return symbols.filter((symbol) => symbol.exported === true && !symbol.isTest && UNDOCUMENTED_KINDS.has(symbol.kind));
+}
+
+// One rule for sync's candidates (data model, candidates) and context's suggested code (spec 024 FR-002).
+// proposed: [{ link, code }] proposed implementation links, kept first and in the given order.
+// → [{ code, source: "proposed-link", link, score: 1 } | { code, source: "title-match", score }]
+export function suggestImplementation({ title, proposed = [], symbols = [] }) {
+  const titleTerms = extractTerms(title ?? "");
   const scored = [];
   if (titleTerms.length > 0) {
-    for (const symbol of exportedSymbols(ctx)) {
+    for (const symbol of candidateSymbols(symbols)) {
       const terms = new Set(extractTerms(symbol.name));
       const score = titleTerms.filter((term) => terms.has(term)).length / titleTerms.length;
-      if (score >= CLAUSE_MATCH_THRESHOLD) scored.push({ code: `${CODE_PREFIX}${symbol.id}`, score: round2(score) });
+      if (score >= CLAUSE_MATCH_THRESHOLD) scored.push({ code: `${CODE_PREFIX}${symbol.id}`, source: "title-match", score: round2(score) });
     }
   }
   scored.sort((a, b) => b.score - a.score || compareText(a.code, b.code));
   const linked = new Set(proposed.map((entry) => entry.code));
-  return [...proposed, ...scored.filter((entry) => !linked.has(entry.code)).slice(0, CANDIDATE_LIMIT)];
+  return [
+    ...proposed.map(({ link, code }) => ({ code, source: "proposed-link", link, score: 1 })),
+    ...scored.filter((entry) => !linked.has(entry.code)).slice(0, CANDIDATE_LIMIT)
+  ];
+}
+
+function candidatesOf(ctx, requirement) {
+  const proposed = implementationLinks(ctx, requirement.id, "proposed").map(({ link, code }) => ({ link, code }));
+  return suggestImplementation({ title: requirement.title, proposed, symbols: ctx.symbols })
+    .map((entry) => (entry.source === "proposed-link" ? { link: entry.link, code: entry.code } : { code: entry.code, score: entry.score }));
 }
 
 function restsOnPython(ctx, implementation) {

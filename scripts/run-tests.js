@@ -13,7 +13,7 @@ function main(argv) {
   if (argv.includes("--coverage")) {
     const [major, minor] = process.versions.node.split(".").map(Number);
     if (major < 22 || (major === 22 && minor < 8)) {
-      console.error(`Coverage needs Node 22.8 or newer; this is ${process.versions.node}`);
+      console.error("Coverage gate needs Node.js 22.8 or later.");
       return 2;
     }
     args.push("--experimental-test-coverage", "--test-coverage-include=src/**", "--test-coverage-lines=85");

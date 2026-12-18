@@ -11,7 +11,7 @@ From product scope §8 (performance and quality targets). The 1k run on PRs uses
 | `incrementalSyncMs` | change 50 files, run `sync` again | < 5000 | < 2000 |
 | `readP95Ms` | p95 of 200 calls, alternating `getItem` and `listItems({ limit: 50 })` | < 500 | < 500 |
 | `mcpP95Ms` | p95 of 200 `tools/call` requests to `spec-requirement-get` and `spec-search` against a spawned `node bin/speccraft.js mcp` | < 500 | < 500 |
-| `contextMs` | max of 50 `buildContext({ target, budget: 4000 })` calls | < 2000 | < 2000 |
+| `contextMs` | p95 of 50 `buildContext({ target, budget: 4000 })` calls; the slowest call is recorded as `raw.contextMaxMs` (was the max until D-44, 2026-12-18) | < 2000 | < 2000 |
 | `contextOverBudget` | count of the 50 calls where `estimatedTokens > budget` | 0 | 0 |
 | `storeWriteListMs` | write 1,000 requirements to a fresh store in batches of 50, then `listItems()` (spec 008 SC-002, moved here from `npm test` on 2026-12-17) | < 2000 | < 2000 |
 
@@ -72,6 +72,14 @@ p95 is the value at index `ceil(0.95 * n) - 1` of the sorted samples.
 `reviewedBy` holds the human reviewer's name, entered by that person. Agents leave it `null`.
 
 A case may set its own `"fixture"`, which overrides the set's. Sets that need two fixtures (change-impact, context-relevance, req-to-impl, req-to-test) use this. `metric` is one of `finding`, `link`, `impact`, `candidate`, `context`.
+
+Added 2026-12-18 while building the scorer (task T016):
+
+- `"fixture": null` means an empty folder. The scorer runs `init` there before the adapter.
+- A case may set `"files"`, an object of relative path to text. The scorer writes them into the temporary copy before it runs the adapter. The finding sets use this to bring their own `docs/requirements.md`, and the brownfield set to add small code files. Because the doc is reviewed as a file, finding keys name the section as `doc:docs/requirements.md#<section ID>`.
+- A fixture may hold a `store.json` instead of a `.spec/` folder. The scorer builds the store from it through the service (`benchmarks/fixture-store.js`, human actor `fixture-owner`, the same approach as the generated fixture) and deletes `store.json` from the copy. A case with `"store": "none"` skips that and starts from an empty store, which is how the brownfield set reads the library code as software without a spec.
+- The second fixture is `benchmarks/fixtures/library-app`: a small lending library with six source files (one in Python), two test files, a policy document and a `store.json` with 16 requirements, 4 rules, a workflow, 4 APIs and a decision. Some requirements have no implementation link on purpose, so that `sync` candidates and unlinked impact can be measured.
+- Every case runs in a fresh temporary copy, because `reverse` and `sync` write to the store.
 
 ## Sets, keys and gates
 
@@ -147,5 +155,11 @@ Each adapter takes a service built on a temp copy of the set's `fixture` and ret
 | change-impact | `impact` (spec 016) | `affected[].id` (016 data model, impact report) |
 | brownfield | `reverse` (spec 013) | `result.candidates[].key` (013 data model, the key rows) |
 | context-relevance | `buildContext` (spec 015) | `included[].id` (015 data model, manifest) |
+
+As built, two adapters differ from the sketch above:
+
+- `req-to-impl` scores the approved implementation links plus the `candidates` that `sync` lists for a requirement without one. Links alone would only repeat what a person already recorded.
+- `context-relevance` passes `budget: 4000` unless the case input sets one.
+- `change-impact` scores only rows whose path has at most two stored-link steps, "direct plus one hop" (spec 023, D-39). Code-graph steps such as `imports` and `defines` do not count as hops. Rows further away stay in the report.
 
 Test links point at the test file, not a test node, because test node IDs fail `CODE_REF_PATTERN` (spec 014 plan, decision 9). So `req-to-test` keys name the file.

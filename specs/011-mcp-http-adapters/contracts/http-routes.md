@@ -23,7 +23,6 @@
 | GET | `/api/health` | no | none | 200 `{ status: "ok", version, storeInitialized }` | none | none (reads `package.json` version and checks `.spec/project.json` exists) |
 | GET | `/api/whoami` | yes | none | 200 `{ actor: { id, kind } }`, `id` without the kind prefix | none | none (the actor from the token) |
 | GET | `/api/project` | yes | none | 200 project summary (as `spec-project-get`) | none | `getProject()` |
-| POST | `/api/init` | yes | `{ name? }` | 201 `{ result: { created: true, project }, writes, auditRecord: null }`; 200 with `created: false` and `writes: []` when the store exists | 403 `PERMISSION_DENIED` for an agent token | `init({ name })` |
 | GET | `/api/doctor` | yes | none | 200 `{ ok, checks: [{ name, ok, message, details }] }` | none | `doctor()` |
 | GET | `/api/audit` | yes | `?since=<sequence>&target=<id>&limit=<1-1000>` | 200 `{ records: [...], verified }`, ascending by `sequence`; `since` is exclusive | none | `readAudit({ since, target, limit })` |
 | GET | `/api/providers/health` | yes | none | 200 provider health (unchanged) | 503 `PROVIDER_UNAVAILABLE` | `createProviderRouter(config).health()` (kept from today) |
@@ -116,7 +115,7 @@ Spec 017 defines bodies, errors and results. This spec only registers the routes
 
 | Service method | CLI (spec 010) | MCP tool | HTTP |
 |---|---|---|---|
-| `init` | `speccraft init` | none | `POST /api/init` |
+| `init` | `speccraft init` | none | none. `POST /api/init` was removed on 2026-12-18 (D-43): a token needs an existing store, so it could never create one (analysis A9) |
 | `getProject` | `speccraft status` | `spec-project-get` | `GET /api/project` |
 | `search` | `speccraft search <q>` | `spec-search` | `GET /api/search` |
 | `listItems` | `speccraft list` | `spec-item-list` | `GET /api/items` |

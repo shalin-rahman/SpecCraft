@@ -37,7 +37,7 @@ speccraft doctor
 
 Run it rather than relying on `list` to spot damage. A plain `list` (no `--status`, `--source` or `--tag`) only opens the items on the page it shows, so a broken item file further down will not make it fail. `doctor` opens every file. It checks that every file loads, that the audit hash chain is intact (it names the first broken record), that references point at existing records, that ID counters are ahead of the IDs in use, and that no lock is older than 10 minutes.
 
-**Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. See [Call the HTTP API](#call-the-http-api).
+**Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. The token expires after 90 days; `--expires <days>` sets another lifetime from 1 to 3650 days. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. See [Call the HTTP API](#call-the-http-api).
 
 Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact`, `trace`, `context`, `export`, `import`, `agents generate`, `serve` and `mcp` are available.
 
@@ -88,7 +88,13 @@ A scan reads at most `settings.scan.maxFiles` source files (default 10,000) and 
 
 ### See what a change may affect
 
-`impact` walks approved and proposed links, plus the parser's `defines`, `imports`, `calls`, `tests` and `exposes` edges, up to four steps from the change. Give it one of: an item ID, a list of paths, or `--changed`:
+`impact` walks approved and proposed links, plus the parser's `defines`, `tests` and `exposes` edges, up to four steps from the change. To keep the list to what a change touches ([spec 023](../specs/023-impact-fan-out/spec.md), D-39), it reports but does not walk past:
+
+- a workflow, actor or entity, unless it is the item you started from;
+- a code file reached by a parser edge rather than a link, so two requirements implemented in the same file do not pull each other in;
+- a `calls` edge, and an `imports` edge, except one that touches a changed file, so the files that import a changed file are reached one level out.
+
+Give it one of: an item ID, a list of paths, or `--changed`:
 
 ```powershell
 speccraft impact REQ-0001
@@ -99,19 +105,18 @@ speccraft impact --changed
 ```
 
 ```text
-6 items affected (1 direct), 2 tests, 0 open changesets.
+5 items affected (1 direct), 2 tests, 0 open changesets.
 changed  changed  src/membership.js
 REQ-0001  direct  1  approved  LINK-0004
 API-0001  indirect  2  approved  LINK-0004,LINK-0003
 REQ-0004  indirect  2  proposed  LINK-0004,LINK-0005
 RULE-0001  indirect  2  approved  LINK-0004,LINK-0001
 WF-0001  indirect  2  approved  LINK-0004,LINK-0002
-REQ-0003  indirect  4  proposed  LINK-0006
 test  code:test/membership.test.js  via imports
 test  code:test/membership.test.js#test:closes a membership with zero balance  via defines
 ```
 
-That is the output of `speccraft impact --paths src/membership.js` on the test fixture. REQ-0003 shows up because `src/routes.js` imports both `src/membership.js` and `src/transactions.js`, and LINK-0006 links REQ-0003 to code in `src/transactions.js`.
+That is the output of `speccraft impact --paths src/membership.js` on the test fixture. REQ-0003 is not listed: it is linked to code in `src/transactions.js`, which is reached only because `src/routes.js` imports both files, and impact does not walk from an importer on to its other imports. `trace` keeps the full walk over links.
 
 Each row is an item, how it is reached (`direct` means one step from the change), the number of steps, whether every link on the path is approved, and the links on the path. A `proposed` row depends on at least one link nobody has approved yet. `--json` prints the full report, with every step of each path. The report also lists tests reached and `open` change sets that target an affected item.
 
@@ -151,10 +156,11 @@ speccraft context REQ-0001 --budget 2000 --task "add an officer approval check" 
 
 It starts at the item, follows approved links up to three steps, scores what it reaches and adds the best-scoring items until the budget is used. Three sections are always in: the item itself, its open conflicts (proposed or approved `contradicts` links, and open contradiction findings) and the approved rules it is `governed-by`, `constrained-by` or `requires`. On the test fixture, REQ-0001 at 2000 tokens gives the requirement, the conflict with REQ-0004, RULE-0001, WF-0001, API-0001, the `closeMembership` function and the test file, about 690 tokens.
 
-- **Budget.** Tokens are estimated as characters divided by four. The package stays under 90% of `--budget` to leave room for estimate error. Without `--budget` it uses `settings.defaultBudget` in `.spec/project.json` (4000). If the item, its conflicts and its rules alone do not fit, the command fails with `BUDGET_TOO_SMALL` and gives `minimumBudget`; at `--budget 200` REQ-0001 needs 366.
+- **Budget.** Tokens are estimated as characters divided by four. The package stays under 90% of `--budget` to leave room for estimate error. The limit holds for this estimate, which the manifest names as `estimator: "chars/4"`; a model's own tokenizer may count more, especially for code and non-English text. Without `--budget` it uses `settings.defaultBudget` in `.spec/project.json` (4000). If the item, its conflicts and its rules alone do not fit, the command fails with `BUDGET_TOO_SMALL` and gives `minimumBudget`; at `--budget 200` REQ-0001 needs 366.
 - **What was left out.** `--format json` prints the manifest: `included` with each item's section, score and token count, and `dropped` with `over-budget` or `below-min-score` for everything reached but not included. At `--budget 400`, WF-0001, API-0001 and both code blocks are dropped as `over-budget`. A code block that does not fit may be kept as a one-line reference.
 - **Task.** `--task` raises the score of items whose title and statement share words with it. It never adds an item that no link reaches.
-- **Code.** Code comes only from links. An excerpt is at most 60 lines, passes through secret redaction and sits in a fenced block labelled as untrusted repository content. Only files the scanner reads are excerpted; a link to `.env`, a file outside the root or a missing file gives a reference line instead.
+- **Suggested code.** When the item is a requirement with no approved implementation link, the package adds up to three code blocks that `sync` would suggest: proposed implementation links first, then exported functions whose names share most of the title's words. They sit in a `suggested` section with a low score, and each says `Suggested code, not approved` and why it was picked. Approve a link to make it part of the requirement ([spec 024](../specs/024-context-suggested-code/spec.md)).
+- **Code.** Apart from suggested code, code comes only from approved links. An excerpt is at most 60 lines, passes through secret redaction and sits in a fenced block labelled as untrusted repository content. Only files the scanner reads are excerpted; a link to `.env`, a file outside the root or a missing file gives a reference line instead.
 - **Verification.** Item headings show `verified`, `stale` or `conflicted` when `.spec/.cache/verification.json` was computed from the current store. Run `speccraft verify` for that: `sync` records findings after it writes the cache, so its cache never matches, and the manifest then says `verification: "not-run"`.
 
 The same store and code give the same bytes, with no timestamps, so an agent pipeline can cache packages by hash. `context` writes nothing.
@@ -207,7 +213,7 @@ The server binds to `127.0.0.1` by default. It refuses to start on any other hos
 
 ## Call the HTTP API
 
-Send `Authorization: Bearer <token>` on every `/api/` route except `GET /api/health`, also from the same machine. The token decides the actor; an `X-SpecCraft-Actor` header is ignored. A missing, unknown or revoked token gives 401 `AUTH_REQUIRED`. `speccraft token revoke --actor human:alice` takes effect on the next request, without a restart.
+Send `Authorization: Bearer <token>` on every `/api/` route except `GET /api/health`, also from the same machine. The token decides the actor; an `X-SpecCraft-Actor` header is ignored. A missing, unknown, revoked or expired token gives 401 `AUTH_REQUIRED`. `speccraft token list` shows when each token expires, and `speccraft doctor` prints `warn  tokens` for tokens that have expired, expire within 14 days, or have no expiry because they were created before tokens could expire. A warning does not change the `doctor` exit code. `speccraft token revoke --actor human:alice` takes effect on the next request, without a restart.
 
 ```powershell
 $headers = @{ Authorization = "Bearer <token from token create>" }

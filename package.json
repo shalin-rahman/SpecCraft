@@ -38,15 +38,29 @@
   "bin": {
     "speccraft": "bin/speccraft.js"
   },
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "web/review/",
+    "styles.css",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "test": "node scripts/run-tests.js",
-    "test:unit": "node --test test/**/*.test.js",
+    "test:coverage": "node scripts/run-tests.js --coverage",
     "platform": "node src/server.js",
     "progress": "node scripts/progress-tracker.js",
-    "bench": "node benchmarks/run.js"
+    "bench": "node benchmarks/run.js",
+    "bench:quality": "node benchmarks/score.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@babel/parser": "^7.29.9"

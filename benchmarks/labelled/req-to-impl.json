@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "problem": "req-to-impl",
+  "description": "Which code implements each approved requirement (evaluation problem 4). Keys come from approved implementation links plus the candidates sync suggests for a requirement with none.",
+  "fixture": "benchmarks/fixtures/library-app",
+  "metric": "link",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "impl-001",
+      "input": {
+        "id": "REQ-0001"
+      },
+      "expected": [
+        "REQ-0001->code:src/loans.js#checkoutBook"
+      ],
+      "notes": "approved link"
+    },
+    {
+      "id": "impl-002",
+      "input": {
+        "id": "REQ-0002"
+      },
+      "expected": [
+        "REQ-0002->code:src/loans.js#checkoutBook"
+      ],
+      "notes": "approved link; the limit check is in checkoutBook"
+    },
+    {
+      "id": "impl-003",
+      "input": {
+        "id": "REQ-0003"
+      },
+      "expected": [
+        "REQ-0003->code:src/loans.js#renewLoan"
+      ],
+      "notes": "approved link"
+    },
+    {
+      "id": "impl-004",
+      "input": {
+        "id": "REQ-0004"
+      },
+      "expected": [
+        "REQ-0004->code:src/fines.js#calculateFine"
+      ],
+      "notes": "approved link"
+    },
+    {
+      "id": "impl-005",
+      "input": {
+        "id": "REQ-0005"
+      },
+      "expected": [
+        "REQ-0005->code:src/fines.js#payFine"
+      ],
+      "notes": "no link; payFine implements it"
+    },
+    {
+      "id": "impl-006",
+      "input": {
+        "id": "REQ-0006"
+      },
+      "expected": [
+        "REQ-0006->code:src/members.js#registerMember"
+      ],
+      "notes": "no link"
+    },
+    {
+      "id": "impl-007",
+      "input": {
+        "id": "REQ-0007"
+      },
+      "expected": [
+        "REQ-0007->code:src/reservations.js#reserveBook"
+      ],
+      "notes": "no link"
+    },
+    {
+      "id": "impl-008",
+      "input": {
+        "id": "REQ-0008"
+      },
+      "expected": [
+        "REQ-0008->code:src/loans.js#returnBook"
+      ],
+      "notes": "approved link"
+    },
+    {
+      "id": "impl-009",
+      "input": {
+        "id": "REQ-0009"
+      },
+      "expected": [
+        "REQ-0009->code:src/members.js#suspendMember"
+      ],
+      "notes": "no link; title words differ from the function name"
+    },
+    {
+      "id": "impl-010",
+      "input": {
+        "id": "REQ-0010"
+      },
+      "expected": [
+        "REQ-0010->code:src/notices.py#overdue_notice@4"
+      ],
+      "notes": "no link; Python symbol IDs carry the line number"
+    },
+    {
+      "id": "impl-011",
+      "input": {
+        "id": "REQ-0011"
+      },
+      "expected": [],
+      "notes": "negative: catalogue search is not implemented"
+    },
+    {
+      "id": "impl-012",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0001"
+      },
+      "expected": [
+        "REQ-0001->code:src/membership.js#closeMembership"
+      ],
+      "notes": "approved link"
+    },
+    {
+      "id": "impl-013",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0002"
+      },
+      "expected": [],
+      "notes": "negative: closure reasons are not implemented"
+    },
+    {
+      "id": "impl-014",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0003"
+      },
+      "expected": [
+        "REQ-0003->code:src/transactions.js#createTransaction"
+      ],
+      "notes": "the transaction check lives in createTransaction (and currently allows CLOSED)"
+    },
+    {
+      "id": "impl-015",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0004"
+      },
+      "expected": [
+        "REQ-0004->code:src/transactions.js#createTransaction"
+      ],
+      "notes": "same function as REQ-0003"
+    },
+    {
+      "id": "impl-016",
+      "input": {
+        "id": "REQ-0012"
+      },
+      "expected": [
+        "REQ-0012->code:src/reservations.js#cancelReservation"
+      ],
+      "notes": "no link"
+    },
+    {
+      "id": "impl-017",
+      "input": {
+        "id": "REQ-0013"
+      },
+      "expected": [
+        "REQ-0013->code:src/fines.js#calculateFine"
+      ],
+      "notes": "no link; the cap is in calculateFine"
+    },
+    {
+      "id": "impl-018",
+      "input": {
+        "id": "REQ-0014"
+      },
+      "expected": [
+        "REQ-0014->code:src/loans.js#checkoutBook"
+      ],
+      "notes": "no link; the due date is set in checkoutBook"
+    },
+    {
+      "id": "impl-019",
+      "input": {
+        "id": "REQ-0015"
+      },
+      "expected": [
+        "REQ-0015->code:src/loans.js#renewLoan"
+      ],
+      "notes": "no link; the reservation check is in renewLoan"
+    },
+    {
+      "id": "impl-020",
+      "input": {
+        "id": "REQ-0016"
+      },
+      "expected": [
+        "REQ-0016->code:src/fines.js#payFine"
+      ],
+      "notes": "no link; both payment checks are in payFine"
+    }
+  ]
+}

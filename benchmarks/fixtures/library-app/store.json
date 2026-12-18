@@ -1,0 +1,707 @@
+{
+  "description": "Approved items and links for the library-app benchmark fixture. benchmarks/fixture-store.js builds .spec/ from this file in a temporary copy; the IDs below are checked against the IDs the service assigns. Every record is synthetic fixture data: the 'fixture-owner' actor is not a reviewer.",
+  "name": "library-app",
+  "items": [
+    {
+      "id": "REQ-0001",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "high",
+      "title": "Lend books to active members",
+      "statement": "Only an active member can borrow a book. A loan lasts 21 days.",
+      "acceptanceCriteria": [
+        {
+          "id": "AC-1",
+          "given": "an active member and a book on the shelf",
+          "when": "the member borrows the book",
+          "then": "a loan due in 21 days is created"
+        }
+      ],
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "id": "REQ-0002",
+      "type": "requirement",
+      "kind": "constraint",
+      "priority": "high",
+      "title": "Loan limit of five books",
+      "statement": "A member can hold at most five books on loan at a time.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "id": "REQ-0003",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "medium",
+      "title": "Renew a loan",
+      "statement": "A member can renew a loan at most twice. A book that another member has reserved cannot be renewed.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "id": "REQ-0004",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "medium",
+      "title": "Overdue fine",
+      "statement": "A late return costs 25 cents per day, capped at 10 euros per loan.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          6,
+          6
+        ]
+      }
+    },
+    {
+      "id": "REQ-0005",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "medium",
+      "title": "Pay a fine",
+      "statement": "A member can pay all or part of an outstanding fine.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          7,
+          7
+        ]
+      }
+    },
+    {
+      "id": "REQ-0006",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "medium",
+      "title": "Register a member",
+      "statement": "A new member registers with an email address.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          8,
+          8
+        ]
+      }
+    },
+    {
+      "id": "REQ-0007",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "low",
+      "title": "Reserve a book on loan",
+      "statement": "A member can reserve a book that is on loan.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          9,
+          9
+        ]
+      }
+    },
+    {
+      "id": "REQ-0008",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "high",
+      "title": "Return a book",
+      "statement": "A returned loan is closed and the days late are recorded.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          10,
+          10
+        ]
+      }
+    },
+    {
+      "id": "REQ-0009",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "medium",
+      "title": "Suspend members with high fines",
+      "statement": "A member whose unpaid fines reach 5 euros is suspended until the fine is paid.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          11,
+          11
+        ]
+      }
+    },
+    {
+      "id": "REQ-0010",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "low",
+      "title": "Overdue notice",
+      "statement": "The library sends an overdue notice when a loan is three or more days late.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "id": "REQ-0011",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "low",
+      "title": "Catalogue search",
+      "statement": "A visitor can search the catalogue by title or author.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          13,
+          13
+        ]
+      }
+    },
+    {
+      "id": "REQ-0012",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "low",
+      "title": "Cancel a reservation",
+      "statement": "A member can cancel their own reservation.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          15,
+          15
+        ]
+      }
+    },
+    {
+      "id": "REQ-0013",
+      "type": "requirement",
+      "kind": "constraint",
+      "priority": "medium",
+      "title": "Fine cap per loan",
+      "statement": "The fine for one loan never exceeds 10 euros.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          6,
+          6
+        ]
+      }
+    },
+    {
+      "id": "REQ-0014",
+      "type": "requirement",
+      "kind": "functional",
+      "priority": "medium",
+      "title": "Loan period of 21 days",
+      "statement": "A new loan is due 21 days after checkout.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "id": "REQ-0015",
+      "type": "requirement",
+      "kind": "constraint",
+      "priority": "medium",
+      "title": "No renewal of reserved books",
+      "statement": "A loan cannot be renewed when another member has reserved the book.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "id": "REQ-0016",
+      "type": "requirement",
+      "kind": "constraint",
+      "priority": "medium",
+      "title": "Valid fine payments",
+      "statement": "A fine payment must be positive and cannot exceed the fine owed.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          16,
+          16
+        ]
+      }
+    },
+    {
+      "id": "RULE-0001",
+      "type": "rule",
+      "ruleKind": "authorization",
+      "title": "Active members only",
+      "statement": "Only members with status ACTIVE may borrow.",
+      "condition": "member.status = ACTIVE",
+      "consequence": "the loan is allowed",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          8,
+          8
+        ]
+      }
+    },
+    {
+      "id": "RULE-0002",
+      "type": "rule",
+      "ruleKind": "constraint",
+      "title": "Five loan limit",
+      "statement": "A member holds at most five loans.",
+      "condition": "member.loans.length < 5",
+      "consequence": "the loan is allowed",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          9,
+          9
+        ]
+      }
+    },
+    {
+      "id": "RULE-0003",
+      "type": "rule",
+      "ruleKind": "constraint",
+      "title": "Two renewals",
+      "statement": "A loan can be renewed at most twice.",
+      "condition": "loan.renewals < 2",
+      "consequence": "the renewal is allowed",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          15,
+          15
+        ]
+      }
+    },
+    {
+      "id": "RULE-0004",
+      "type": "rule",
+      "ruleKind": "calculation",
+      "title": "Fine rate",
+      "statement": "The fine is 25 cents per late day, at most 1000 cents.",
+      "condition": "loan returned late",
+      "consequence": "fine = min(daysLate * 25, 1000) cents",
+      "evidence": {
+        "kind": "code",
+        "path": "src/fines.js",
+        "lines": [
+          4,
+          7
+        ]
+      }
+    },
+    {
+      "id": "WF-0001",
+      "type": "workflow",
+      "title": "Loan lifecycle",
+      "statement": "A loan is on loan until it is returned.",
+      "states": [
+        {
+          "id": "ON_LOAN",
+          "name": "On loan",
+          "terminal": false
+        },
+        {
+          "id": "RETURNED",
+          "name": "Returned",
+          "terminal": true
+        }
+      ],
+      "initialState": "ON_LOAN",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          7,
+          23
+        ]
+      }
+    },
+    {
+      "id": "API-0001",
+      "type": "api",
+      "method": "POST",
+      "path": "/loans",
+      "title": "Create a loan",
+      "statement": "Lends a book to a member.",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          6,
+          6
+        ]
+      }
+    },
+    {
+      "id": "API-0002",
+      "type": "api",
+      "method": "POST",
+      "path": "/loans/:id/renew",
+      "title": "Renew a loan",
+      "statement": "Renews a loan.",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          7,
+          7
+        ]
+      }
+    },
+    {
+      "id": "API-0003",
+      "type": "api",
+      "method": "POST",
+      "path": "/loans/:id/return",
+      "title": "Return a loan",
+      "statement": "Records a returned book.",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          8,
+          8
+        ]
+      }
+    },
+    {
+      "id": "API-0004",
+      "type": "api",
+      "method": "POST",
+      "path": "/members/:id/fines/payments",
+      "title": "Pay a fine",
+      "statement": "Records a fine payment.",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          10,
+          10
+        ]
+      }
+    },
+    {
+      "id": "ADR-0001",
+      "type": "decision",
+      "title": "Store money in cents",
+      "statement": "Amounts are whole cents.",
+      "context": "Fines are added up over many loans.",
+      "decision": "Store every amount as an integer number of cents.",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          14,
+          14
+        ]
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "REQ-0001",
+      "type": "implemented-in",
+      "to": "code:src/loans.js#checkoutBook",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          7,
+          12
+        ]
+      }
+    },
+    {
+      "from": "REQ-0001",
+      "type": "governed-by",
+      "to": "RULE-0001",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          8,
+          8
+        ]
+      }
+    },
+    {
+      "from": "REQ-0001",
+      "type": "constrained-by",
+      "to": "WF-0001",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          7,
+          12
+        ]
+      }
+    },
+    {
+      "from": "REQ-0001",
+      "type": "exposes",
+      "to": "API-0001",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          6,
+          6
+        ]
+      }
+    },
+    {
+      "from": "REQ-0001",
+      "type": "verified-by",
+      "to": "code:test/loans.test.js",
+      "evidence": {
+        "kind": "test",
+        "path": "test/loans.test.js",
+        "lines": [
+          7,
+          10
+        ]
+      }
+    },
+    {
+      "from": "REQ-0002",
+      "type": "implemented-in",
+      "to": "code:src/loans.js#checkoutBook",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          9,
+          9
+        ]
+      }
+    },
+    {
+      "from": "REQ-0002",
+      "type": "governed-by",
+      "to": "RULE-0002",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          9,
+          9
+        ]
+      }
+    },
+    {
+      "from": "REQ-0002",
+      "type": "verified-by",
+      "to": "code:test/loans.test.js",
+      "evidence": {
+        "kind": "test",
+        "path": "test/loans.test.js",
+        "lines": [
+          12,
+          15
+        ]
+      }
+    },
+    {
+      "from": "REQ-0003",
+      "type": "implemented-in",
+      "to": "code:src/loans.js#renewLoan",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          14,
+          18
+        ]
+      }
+    },
+    {
+      "from": "REQ-0003",
+      "type": "governed-by",
+      "to": "RULE-0003",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          15,
+          15
+        ]
+      }
+    },
+    {
+      "from": "REQ-0003",
+      "type": "constrained-by",
+      "to": "WF-0001",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          14,
+          18
+        ]
+      }
+    },
+    {
+      "from": "REQ-0003",
+      "type": "exposes",
+      "to": "API-0002",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          7,
+          7
+        ]
+      }
+    },
+    {
+      "from": "REQ-0004",
+      "type": "implemented-in",
+      "to": "code:src/fines.js#calculateFine",
+      "evidence": {
+        "kind": "code",
+        "path": "src/fines.js",
+        "lines": [
+          4,
+          7
+        ]
+      }
+    },
+    {
+      "from": "REQ-0004",
+      "type": "governed-by",
+      "to": "RULE-0004",
+      "evidence": {
+        "kind": "code",
+        "path": "src/fines.js",
+        "lines": [
+          4,
+          7
+        ]
+      }
+    },
+    {
+      "from": "REQ-0004",
+      "type": "verified-by",
+      "to": "code:test/fines.test.js",
+      "evidence": {
+        "kind": "test",
+        "path": "test/fines.test.js",
+        "lines": [
+          5,
+          11
+        ]
+      }
+    },
+    {
+      "from": "RULE-0004",
+      "type": "derived-from",
+      "to": "ADR-0001",
+      "evidence": {
+        "kind": "doc",
+        "path": "docs/library-policy.md",
+        "lines": [
+          14,
+          14
+        ]
+      }
+    },
+    {
+      "from": "REQ-0005",
+      "type": "exposes",
+      "to": "API-0004",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          10,
+          10
+        ]
+      }
+    },
+    {
+      "from": "REQ-0008",
+      "type": "implemented-in",
+      "to": "code:src/loans.js#returnBook",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          20,
+          23
+        ]
+      }
+    },
+    {
+      "from": "REQ-0008",
+      "type": "constrained-by",
+      "to": "WF-0001",
+      "evidence": {
+        "kind": "code",
+        "path": "src/loans.js",
+        "lines": [
+          20,
+          23
+        ]
+      }
+    },
+    {
+      "from": "REQ-0008",
+      "type": "exposes",
+      "to": "API-0003",
+      "evidence": {
+        "kind": "code",
+        "path": "src/routes.js",
+        "lines": [
+          8,
+          8
+        ]
+      }
+    }
+  ]
+}

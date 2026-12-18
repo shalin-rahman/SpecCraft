@@ -199,7 +199,7 @@ All tools set `destructiveHint: false` and `openWorldHint: false`. No tool calls
 ```
 
 - `target` is an item ID, a `code:` ref or a repository path. `budget` default is `project.settings.defaultBudget` (the service applies it).
-- Output: the manifest from spec 015 data model, "Manifest": `{ schemaVersion, target, task, budget, usableBudget, estimatedTokens, storeRevision, codeRevision, verification, truncatedDepth, sections, included, dropped, rendered }`. Open conflicts are in `sections.conflicts`.
+- Output: the manifest from spec 015 data model, "Manifest": `{ schemaVersion, target, task, budget, usableBudget, estimatedTokens, estimator, storeRevision, codeRevision, verification, truncatedDepth, sections, included, dropped, rendered }`. Open conflicts are in `sections.conflicts`.
 - Errors: `BUDGET_TOO_SMALL`.
 
 ### 4.9 `spec-findings-list`

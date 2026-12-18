@@ -1,0 +1,292 @@
+{
+  "schemaVersion": 1,
+  "problem": "contradiction",
+  "description": "Pairs of requirements that conflict, and pairs that do not (evaluation problem 3). Two sections per case, reviewed on an empty store.",
+  "fixture": null,
+  "metric": "finding",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "con-001",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nClosed members cannot transact.\n\n## REQ-2 Second rule\nClosed members may create new transactions.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "evaluation doc example"
+    },
+    {
+      "id": "con-002",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nRefunds over 500 EUR need officer approval.\n\n## REQ-2 Second rule\nRefunds of any amount are approved automatically.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "approval rule versus automatic approval"
+    },
+    {
+      "id": "con-003",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nPasswords must be at least 12 characters long.\n\n## REQ-2 Second rule\nPasswords may be 8 characters long.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "minimum length differs"
+    },
+    {
+      "id": "con-004",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nA member must not hold more than 5 loans at a time.\n\n## REQ-2 Second rule\nA member may hold up to 10 loans at a time.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "loan limit differs"
+    },
+    {
+      "id": "con-005",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nThe system generates a statement for every member each month.\n\n## REQ-2 Second rule\nStatements are never generated automatically; a member must request one.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "automatic versus on request"
+    },
+    {
+      "id": "con-006",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nGuests can view the catalogue without logging in.\n\n## REQ-2 Second rule\nOnly logged-in members can view the catalogue.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "access rule differs"
+    },
+    {
+      "id": "con-007",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nA deleted account is removed immediately.\n\n## REQ-2 Second rule\nA deleted account must be kept for 30 days before removal.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "retention differs"
+    },
+    {
+      "id": "con-008",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nAn officer must approve every membership closure.\n\n## REQ-2 Second rule\nA member can close membership without officer approval.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "approval required versus not"
+    },
+    {
+      "id": "con-009",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nPayments are accepted only in EUR.\n\n## REQ-2 Second rule\nMembers may pay in USD.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "currency rule differs"
+    },
+    {
+      "id": "con-010",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nA loan cannot be renewed after its due date.\n\n## REQ-2 Second rule\nA member may renew an overdue loan.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [
+        "contradiction|doc:docs/requirements.md#REQ-1|doc:docs/requirements.md#REQ-2"
+      ],
+      "notes": "overdue renewal allowed versus refused"
+    },
+    {
+      "id": "con-011",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nClosed members cannot transact.\n\n## REQ-2 Second rule\nActive members may create transactions.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: different member states"
+    },
+    {
+      "id": "con-012",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nRefunds over 500 EUR need officer approval.\n\n## REQ-2 Second rule\nRefunds up to 500 EUR are approved automatically.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: ranges do not overlap"
+    },
+    {
+      "id": "con-013",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nPasswords must be at least 12 characters long.\n\n## REQ-2 Second rule\nPasswords must contain at least one digit.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: two separate constraints"
+    },
+    {
+      "id": "con-014",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nA member may hold up to 5 loans at a time.\n\n## REQ-2 Second rule\nA loan lasts 21 days.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: unrelated limits"
+    },
+    {
+      "id": "con-015",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nThe system generates a statement for every member each month.\n\n## REQ-2 Second rule\nA member may request an extra statement at any time.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: extra statement adds to the monthly one"
+    },
+    {
+      "id": "con-016",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nGuests can view the catalogue without logging in.\n\n## REQ-2 Second rule\nOnly members can borrow books.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: viewing and borrowing differ"
+    },
+    {
+      "id": "con-017",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nA deleted account is kept for 30 days before removal.\n\n## REQ-2 Second rule\nAudit records are kept for 7 years.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: different records"
+    },
+    {
+      "id": "con-018",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nAn officer must approve every membership closure.\n\n## REQ-2 Second rule\nThe officer records a closure reason when approving.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: second rule adds a step"
+    },
+    {
+      "id": "con-019",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nPayments are accepted only in EUR.\n\n## REQ-2 Second rule\nA payment receipt is emailed to the member.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: unrelated"
+    },
+    {
+      "id": "con-020",
+      "files": {
+        "docs/requirements.md": "# Requirements\n\n## REQ-1 First rule\nA loan cannot be renewed after its due date.\n\n## REQ-2 Second rule\nA loan can be renewed twice before its due date.\n"
+      },
+      "input": {
+        "paths": [
+          "docs/requirements.md"
+        ]
+      },
+      "expected": [],
+      "notes": "negative: consistent renewal rules"
+    }
+  ]
+}

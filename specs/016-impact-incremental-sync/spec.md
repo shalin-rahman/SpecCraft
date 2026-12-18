@@ -48,9 +48,9 @@ A team with 8,000 source files sees all of them scanned. A team over the cap see
 ## Requirements
 
 - **FR-001**: `impact(input)` MUST take exactly one of `{ id }`, `{ paths }` or `{ changed: true }`. Zero or several forms give `VALIDATION_FAILED`. An unknown `id` gives `NOT_FOUND`. A path outside the root gives `PATH_OUTSIDE_ROOT`.
-- **FR-002**: Impact MUST traverse items with status `approved` or `proposed` and links with status `approved` or `proposed`, direction both, `maxDepth` 4, using `buildSpecGraph` (spec 014) and `traverseKnowledgeGraph`.
+- **FR-002**: Impact MUST traverse items with status `approved` or `proposed` and links with status `approved` or `proposed`, direction both, `maxDepth` 4, using `buildSpecGraph` (spec 014) and `traverseKnowledgeGraph`. Amended 2026-12-18 by [spec 023](../023-impact-fan-out/spec.md) (D-39): a workflow, actor or entity other than the start item, a code file reached by a parser edge rather than a stored link, and the far end of a `calls` or `imports` edge are reported but not expanded.
 - **FR-003**: The report MUST follow [data-model.md](data-model.md) section "Impact report". Every affected entry MUST carry its link path and whether each link on it is approved or proposed.
-- **FR-004**: For `{ paths }` and `{ changed }`, start nodes MUST be the `code:` nodes for each changed file and each symbol in it. For a removed file, start from link endpoints that name it.
+- **FR-004**: For `{ paths }` and `{ changed }`, start nodes MUST be the `code:` nodes for each changed file and each symbol in it. For a removed file, start from link endpoints that name it. Amended 2026-12-18 by [spec 023](../023-impact-fan-out/spec.md) (D-39): an `imports` edge that touches a start node is walked, so the files that import a changed file are reached one level out and expanded.
 - **FR-005**: `{ changed: true }` MUST compare the current tree with `.spec/.cache/scan.json` using `detectDrift` from `src/platform-services.js`. With no cache, it MUST fail with `VALIDATION_FAILED` and `details.reason: "no-scan-cache"`.
 - **FR-006**: `impact` MUST be read-only. It writes nothing, not even the cache.
 - **FR-007**: `sync({ paths, full })` MUST reuse cached parse results for files whose hash did not change. `full: true` ignores the cache. `paths` limits the rescan to those paths, and other files keep their cached entries.

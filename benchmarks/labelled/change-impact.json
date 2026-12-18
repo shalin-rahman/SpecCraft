@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "problem": "change-impact",
+  "description": "Items that need review when an item or a code file changes (evaluation problem 6). Both input forms, two fixtures. Keys are <root>=><affected item ID>; code nodes are not labelled.",
+  "fixture": "benchmarks/fixtures/library-app",
+  "metric": "impact",
+  "reviewStatus": "draft",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "cases": [
+    {
+      "id": "imp-001",
+      "input": {
+        "id": "REQ-0001"
+      },
+      "expected": [
+        "REQ-0001=>RULE-0001",
+        "REQ-0001=>WF-0001",
+        "REQ-0001=>API-0001",
+        "REQ-0001=>REQ-0002"
+      ],
+      "notes": "REQ-0002 shares checkoutBook"
+    },
+    {
+      "id": "imp-002",
+      "input": {
+        "id": "RULE-0004"
+      },
+      "expected": [
+        "RULE-0004=>REQ-0004"
+      ],
+      "notes": "the governed requirement"
+    },
+    {
+      "id": "imp-003",
+      "input": {
+        "id": "ADR-0001"
+      },
+      "expected": [
+        "ADR-0001=>RULE-0004",
+        "ADR-0001=>REQ-0004"
+      ],
+      "notes": "decision, then the rule derived from it, then its requirement"
+    },
+    {
+      "id": "imp-004",
+      "input": {
+        "id": "REQ-0003"
+      },
+      "expected": [
+        "REQ-0003=>RULE-0003",
+        "REQ-0003=>WF-0001",
+        "REQ-0003=>API-0002"
+      ],
+      "notes": "direct links"
+    },
+    {
+      "id": "imp-005",
+      "input": {
+        "id": "REQ-0004"
+      },
+      "expected": [
+        "REQ-0004=>RULE-0004"
+      ],
+      "notes": "direct link"
+    },
+    {
+      "id": "imp-006",
+      "input": {
+        "id": "REQ-0005"
+      },
+      "expected": [
+        "REQ-0005=>API-0004"
+      ],
+      "notes": "direct link"
+    },
+    {
+      "id": "imp-007",
+      "input": {
+        "id": "WF-0001"
+      },
+      "expected": [
+        "WF-0001=>REQ-0001",
+        "WF-0001=>REQ-0003",
+        "WF-0001=>REQ-0008"
+      ],
+      "notes": "requirements constrained by the workflow"
+    },
+    {
+      "id": "imp-008",
+      "input": {
+        "id": "API-0002"
+      },
+      "expected": [
+        "API-0002=>REQ-0003"
+      ],
+      "notes": "the requirement it exposes"
+    },
+    {
+      "id": "imp-009",
+      "input": {
+        "paths": [
+          "src/loans.js"
+        ]
+      },
+      "expected": [
+        "src/loans.js=>REQ-0001",
+        "src/loans.js=>REQ-0002",
+        "src/loans.js=>REQ-0003",
+        "src/loans.js=>REQ-0008",
+        "src/loans.js=>RULE-0001",
+        "src/loans.js=>RULE-0002",
+        "src/loans.js=>RULE-0003",
+        "src/loans.js=>WF-0001",
+        "src/loans.js=>API-0001",
+        "src/loans.js=>API-0002",
+        "src/loans.js=>API-0003"
+      ],
+      "notes": "everything implemented or enforced in loans.js, and the routes calling it"
+    },
+    {
+      "id": "imp-010",
+      "input": {
+        "paths": [
+          "src/fines.js"
+        ]
+      },
+      "expected": [
+        "src/fines.js=>REQ-0004",
+        "src/fines.js=>REQ-0005",
+        "src/fines.js=>RULE-0004",
+        "src/fines.js=>API-0004"
+      ],
+      "notes": "REQ-0005 is implemented by payFine without a link"
+    },
+    {
+      "id": "imp-011",
+      "input": {
+        "paths": [
+          "src/dates.js"
+        ]
+      },
+      "expected": [
+        "src/dates.js=>REQ-0001",
+        "src/dates.js=>REQ-0003",
+        "src/dates.js=>REQ-0004",
+        "src/dates.js=>REQ-0008"
+      ],
+      "notes": "due dates and days late come from dates.js"
+    },
+    {
+      "id": "imp-012",
+      "input": {
+        "paths": [
+          "src/notices.py"
+        ]
+      },
+      "expected": [
+        "src/notices.py=>REQ-0010"
+      ],
+      "notes": "no link; the notice threshold is REQ-0010"
+    },
+    {
+      "id": "imp-013",
+      "input": {
+        "paths": [
+          "src/members.js"
+        ]
+      },
+      "expected": [
+        "src/members.js=>REQ-0006",
+        "src/members.js=>REQ-0009"
+      ],
+      "notes": "no links; registration and suspension live here"
+    },
+    {
+      "id": "imp-014",
+      "input": {
+        "paths": [
+          "test/loans.test.js"
+        ]
+      },
+      "expected": [
+        "test/loans.test.js=>REQ-0001",
+        "test/loans.test.js=>REQ-0002",
+        "test/loans.test.js=>REQ-0003"
+      ],
+      "notes": "requirements the changed tests verify"
+    },
+    {
+      "id": "imp-015",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "RULE-0001"
+      },
+      "expected": [
+        "RULE-0001=>REQ-0001"
+      ],
+      "notes": "governed requirement"
+    },
+    {
+      "id": "imp-016",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0001"
+      },
+      "expected": [
+        "REQ-0001=>RULE-0001",
+        "REQ-0001=>WF-0001",
+        "REQ-0001=>API-0001",
+        "REQ-0001=>REQ-0004"
+      ],
+      "notes": "REQ-0004 has a proposed contradicts link"
+    },
+    {
+      "id": "imp-017",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "REQ-0003"
+      },
+      "expected": [
+        "REQ-0003=>REQ-0004"
+      ],
+      "notes": "REQ-0004 states the opposite rule; no link records it"
+    },
+    {
+      "id": "imp-018",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "id": "WF-0001"
+      },
+      "expected": [
+        "WF-0001=>REQ-0001"
+      ],
+      "notes": "requirement constrained by the workflow"
+    },
+    {
+      "id": "imp-019",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "paths": [
+          "src/membership.js"
+        ]
+      },
+      "expected": [
+        "src/membership.js=>REQ-0001",
+        "src/membership.js=>RULE-0001",
+        "src/membership.js=>WF-0001",
+        "src/membership.js=>API-0001"
+      ],
+      "notes": "closure code, its rule, workflow and route"
+    },
+    {
+      "id": "imp-020",
+      "fixture": "test/fixtures/membership-app",
+      "input": {
+        "paths": [
+          "src/transactions.js"
+        ]
+      },
+      "expected": [
+        "src/transactions.js=>REQ-0003",
+        "src/transactions.js=>REQ-0004"
+      ],
+      "notes": "both transaction-after-closure requirements"
+    }
+  ]
+}

@@ -548,7 +548,22 @@ describe("token commands (T013)", () => {
       const result = await runCli(["token", "create", "--actor", "agent:claude-code", "--kind", "agent"], { cwd: dir });
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /^[A-Za-z0-9_-]{43}\n$/);
-      assert.equal(result.stderr, "Store it now. It is shown once.\n");
+      assert.match(result.stderr, /^Store it now\. It is shown once\. It expires \d{4}-\d{2}-\d{2}T[\d:.]+Z\.\n$/);
+    });
+  });
+
+  test("token create --expires sets the lifetime and rejects a bad value", async () => {
+    await withFixture(async (dir) => {
+      const ok = await runCli(["token", "create", "--actor", "agent:claude-code", "--kind", "agent", "--expires", "30"], { cwd: dir });
+      assert.equal(ok.code, 0, ok.stderr);
+      // runCli uses FIXED_CLOCK, 2026-11-27T10:00:00Z.
+      assert.match(ok.stderr, /expires 2026-12-27T10:00:00\.000Z\.\n$/);
+      const list = await runCli(["token", "list"], { cwd: dir });
+      assert.match(list.stdout, /agent:claude-code {2}agent {2}token {2}expires \d{4}-/);
+      for (const value of ["0", "2.5", "soon"]) {
+        const bad = await runCli(["token", "create", "--actor", "agent:x", "--kind", "agent", "--expires", value], { cwd: dir });
+        expectError(bad, "VALIDATION_FAILED", 2);
+      }
     });
   });
 
