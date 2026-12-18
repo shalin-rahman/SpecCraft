@@ -79,6 +79,7 @@
   - 2026-12-18, after spec 023 (D-39): impact precision 0.59, recall 0.85, so the impact gate still fails on precision. Scoring one link hop instead of two gives 0.92 / 0.61. The draft labels disagree with each other on depth: imp-009 (`src/loans.js`) expects the rules, workflow and APIs two hops out, while imp-014 (`test/loans.test.js`, which tests that file), imp-011 (`src/dates.js`) and every item-ID case expect direct neighbours only. T018 should settle which depth the labels mean; the gate is then checked again (spec 023 SC-001).
   - 2026-12-18, after spec 024 (D-40): context relevance 0.86 (was 0.78), false inclusion 0.09. Full run: every gate passes except impact precision 0.59.
 - [ ] T018 [US3] A human reviews each set, fixes labels, and sets `reviewStatus`, `reviewedBy`, `reviewedAt`. Not an agent task.
+  - 2026-12-18: the owner reviews all eight sets before 0.1.0 (D-57). In `change-impact.json`, labels mean "direct plus one hop" (D-39): item-ID cases add the items two stored links away; path cases keep items reached within two links. After the review, rerun `npm run bench:quality` and record the numbers here and in spec 023 T006.
 
 ## Phase 5: Release docs (US4)
 
@@ -90,4 +91,4 @@
 
 ## Phase 6: Converge
 
-- [ ] T022 Run `npm test`, `npm run test:coverage`, `npm run bench -- --scale 1000`, `npm run bench:quality`. Push a branch and check all CI jobs are green on all three OSes. Tick the checklist and update the Status line.
+- [ ] T022 (2026-12-18: once this is green, the owner publishes the placeholder `speccraft@0.0.1` by hand to hold the name, D-58; 0.1.0 follows T018.) Run `npm test`, `npm run test:coverage`, `npm run bench -- --scale 1000`, `npm run bench:quality`. Push a branch and check all CI jobs are green on all three OSes. Tick the checklist and update the Status line.

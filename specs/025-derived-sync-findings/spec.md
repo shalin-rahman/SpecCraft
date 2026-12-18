@@ -2,7 +2,7 @@
 
 **Feature Branch**: `025-derived-sync-findings`
 **Created**: 2026-12-18
-**Status**: Draft, 2026-12-18. Two open questions (Clarifications) need the owner before planning
+**Status**: Draft, 2026-12-18. Clarifications answered by the owner 2026-12-18 (D-52, D-53); ready to plan
 **Scope**: decision D-41 in [product scope](../../docs/product-scope.md); findings from [spec 012](../012-spec-review-findings/spec.md) and sync from [spec 014](../014-spec-vs-code/spec.md); store layout in product scope §6.1
 
 ## Why
@@ -42,10 +42,10 @@ Findings from `speccraft review` (spec 012 detectors) stay finding items in Git 
 - **FR-006**: `verify` behaves as today; it already writes no findings.
 - **FR-007**: The sync audit record keeps its counts (created, updated, auto-resolved), counted against the previous cache.
 
-## Clarifications (open)
+## Clarifications (answered 2026-12-18)
 
-1. **Finding IDs.** Cached sync findings need IDs that agents and people can pass to `resolveFinding`. Store IDs (`FIND-0001`) come from a counter in the store; a cache rebuilt on another machine would number them differently. Recommended: an ID derived from the fingerprint, for example `FIND-S3F9A2C41`, which needs a change to the ID pattern in spec 008. Alternative: keep counter IDs and accept that they differ between clones.
-2. **Shared CI.** With findings in the cache, a CI job and a developer see the same findings only if both run sync. Recommended: accept that, since `verify` is the CI command (spec 014 decision 6) and recomputes everything. Alternative: commit a summary file with counts per class.
+1. **Finding IDs.** Cached sync findings need IDs that agents and people can pass to `resolveFinding`. Store IDs (`FIND-0001`) come from a counter in the store; a cache rebuilt on another machine would number them differently. Recommended: an ID derived from the fingerprint, for example `FIND-S3F9A2C41`, which needs a change to the ID pattern in spec 008. Alternative: keep counter IDs and accept that they differ between clones. **Answer: fingerprint IDs (D-52).** The pattern change ships with spec 027's new ID form, so spec 008's ID pattern changes once; plan the two together.
+2. **Shared CI.** With findings in the cache, a CI job and a developer see the same findings only if both run sync. Recommended: accept that, since `verify` is the CI command (spec 014 decision 6) and recomputes everything. Alternative: commit a summary file with counts per class. **Answer: accept it (D-53).**
 
 ## Success Criteria
 

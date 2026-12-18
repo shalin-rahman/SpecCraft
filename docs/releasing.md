@@ -1,6 +1,16 @@
 # Releasing SpecCraft
 
 The steps for cutting a release. Copied from the [spec 019 release checklist](../specs/019-release-quality-gates/contracts/release-checklist.md); a maintainer ticks each line in the release PR description. The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml).
+## Placeholder 0.0.1 (once, D-58)
+
+Holds the npm name until 0.1.0 is ready. It skips the release workflow, whose `bench:quality --release` step fails until the labelled sets are reviewed (spec 019 T018).
+
+- [ ] A pushed branch passed every CI job (spec 019 T022).
+- [ ] `npm view speccraft` shows the name is still free.
+- [ ] On a clean checkout of that commit, set `version` to `0.0.1` in `package.json` without committing it, run `npm pack --dry-run` and check the file list, then `npm publish --access public` while logged in to npm with two-factor authentication.
+- [ ] `npx speccraft@0.0.1 --version` prints `0.0.1`.
+- [ ] Add `## [0.0.1] - <date>` to `CHANGELOG.md`: "Placeholder release to hold the package name. Not for use; quality gates not yet met."
+
 ## Before the release PR
 
 - [ ] The repository secret `NPM_TOKEN` holds an npm automation token that can publish the package. (First release only.)

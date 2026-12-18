@@ -15,3 +15,4 @@
   - 2026-12-18: `npm test` 935/935 pass. Change-impact: precision 0.59 (was 0.40), recall 0.85 (was 0.85). Recorded in spec 019 T017. User guide updated.
   - Scored at one link hop instead: precision 0.92, recall 0.61. Neither cutoff passes both gates, because the draft labels mean different depths. imp-009 (`src/loans.js`) expects the rules, workflow and APIs two hops out. imp-014 (`test/loans.test.js`, which tests that file), imp-011 (`src/dates.js`) and every item-ID case expect direct neighbours only.
   - The labels were not changed to pass the gate. Left open until the label review (spec 019 T018) settles the depth; then rerun.
+  - 2026-12-18: the owner chose "direct plus one hop" (D-57), so the adapter stays as built and the labels change in T018.

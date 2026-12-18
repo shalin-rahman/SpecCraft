@@ -8,17 +8,17 @@
 
 | # | Finding | Decisions | Kind | Severity | Status |
 |---|---|---|---|---|---|
-| 1 | Branches that both add items collide on IDs, `project.json` counters and the audit hash chain | D-05, D-02 | Business gap | High | Decided: D-47, spec 027 drafted |
+| 1 | Branches that both add items collide on IDs, `project.json` counters and the audit hash chain | D-05, D-02 | Business gap | High | Decided: D-47, D-54, D-55; spec 027 ready to plan |
 | 2 | `POST /api/init` can never create a store | D-37, D-29 | Contradiction | Medium | Decided: D-43 removes it |
-| 3 | Sync writes one committed file per finding (about 30,000 at 10k files) | D-05, D-20 | Feasibility | High | Decided: D-41, spec 025 |
-| 4 | Impact precision 0.40 against 0.70 | D-26 | Feasibility | High | Decided: D-39, spec 023 built; precision 0.59, still under 0.70 until the label review |
+| 3 | Sync writes one committed file per finding (about 30,000 at 10k files) | D-05, D-20 | Feasibility | High | Decided: D-41, D-52, D-53; spec 025 ready to plan |
+| 4 | Impact precision 0.40 against 0.70 | D-26 | Feasibility | High | Decided: D-39, spec 023 built; precision 0.59 until the label review relabels to direct plus one hop (D-57) |
 | 5 | Context misses code for requirements without approved links | D-07, spec 015 | Business gap | Medium | Decided: D-40, spec 024 |
-| 6 | `reverse` takes about 18.5 s on 1k files (target 10 s) and makes about 3,200 candidates for one person to review | D-05, spec 013 | Feasibility and business gap | High | Decided: D-48, spec 028 drafted |
+| 6 | `reverse` takes about 18.5 s on 1k files (target 10 s) and makes about 3,200 candidates for one person to review | D-05, spec 013 | Feasibility and business gap | High | Decided: D-48, D-56; spec 028 ready to plan |
 | 7 | Node 22 reaches end of life on 2027-04-30, four months from now | D-25 | Planning | Medium | Decided: D-51 |
 | 8 | Human tokens never expire, and the team server may bind to a network address | D-21, D-02 | Security | Medium | Decided: D-49, spec 026 built |
 | 9 | "Never over budget" holds for the `chars / 4` estimate, not for real tokenizers | D-19, AC-08 | Honesty of a claim | Low | Decided: D-50, built |
 | 10 | Python code references include the line number, so links break when lines shift | D-09 | Feasibility | Medium | Open, v1.1 item |
-| 11 | The quality targets are measured on labels written by the same team as the code | D-10 | Process | Medium | Partly handled: T018 needs a person; see note |
+| 11 | The quality targets are measured on labels written by the same team as the code | D-10 | Process | Medium | Partly handled: the owner reviews the sets before 0.1.0 (D-57). The reviewer is still on the team that wrote the code; an outside reviewer was not chosen |
 | 12 | HTTP routes have no version, and the package is about to be published | D-15, D-46 | Compatibility | Low | Handled: changelog lists route changes |
 | 13 | The hand-written MCP server announces protocol `2025-06-18` | D-17 | Compatibility | Low | Open, check with current clients |
 | 14 | Agents can create proposals without any limit over MCP | D-13 | Business gap | Low | Open; owner did not pick it on 2026-12-18 |
@@ -77,7 +77,7 @@ The labelled sets were drafted by an agent working on the same code (spec 019 T0
 
 ### 12. Unversioned HTTP routes (D-15)
 
-Changing routes in place was safe while nothing was published. After D-46 publishes 0.1.0, a route change breaks clients. `GET /api/health` already returns the package `version`, and `CHANGELOG.md` lists route changes (the D-43 removal included). No further action until 1.0.
+Changing routes in place was safe while nothing was published. After 0.1.0 is published (D-46, amended by D-58), a route change breaks clients. `GET /api/health` already returns the package `version`, and `CHANGELOG.md` lists route changes (the D-43 removal included). No further action until 1.0.
 
 ### 13. MCP protocol version (D-17)
 
