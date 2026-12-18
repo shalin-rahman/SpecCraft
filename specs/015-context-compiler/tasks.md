@@ -50,7 +50,7 @@ Checked against the code after specs 014 and 016.
 
 - [x] T008 Add `buildContext({ target, task, budget })` to `src/spec-service.js`. Load items, links, open findings and the verification cache; read code through `resolveInsideRoot`. Tests: `unknown target gives NOT_FOUND`, `budget 199 gives VALIDATION_FAILED`, `budget 1.5 gives VALIDATION_FAILED`, `missing budget uses defaultBudget 4000`, `missing verification cache sets verification not-run`.
 - [x] T009 Wire CLI `speccraft context <ID> [--budget N] [--task "..."] [--format md|json]`. Tests: `context --format json prints the manifest`, `context --format md prints rendered only`, `context with small budget exits with BUDGET_TOO_SMALL code`.
-- [ ] T010 If spec 011 is built, register MCP tool `spec-context-build` with input `{ target, budget?, task? }` through its registry. Otherwise spec 011 registers it (mcp-tools.md §4.8, the context tool). `format` is CLI only. Tests: `spec-context-build returns the manifest`, `spec-context-build with budget 100 gives VALIDATION_FAILED`. **Deferred to spec 011 (D-34).**
+- [x] T010 If spec 011 is built, register MCP tool `spec-context-build` with input `{ target, budget?, task? }` through its registry. Otherwise spec 011 registers it (mcp-tools.md §4.8, the context tool). `format` is CLI only. Tests: `spec-context-build returns the manifest`, `spec-context-build with budget 100 gives VALIDATION_FAILED`. **Deferred to spec 011 (D-34).** *Done 2026-12-18: registered by spec 011 in `src/mcp-tools.js`; both named tests are in `test/mcp-server.test.js`.*
 
 ## Phase 4: Labelled set, docs, converge
 

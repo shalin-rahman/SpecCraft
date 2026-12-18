@@ -36,7 +36,7 @@ Text values are written as stored. Line breaks inside a value become a single sp
 
 1. Render the body (everything after line 1).
 2. `hash = sha256(body)`.
-3. If the target file exists: read its marker. If the marker hash ≠ sha256 of its current body, the file was hand-edited. Report `skipped-edited` unless `force`.
+3. If the target file exists: read its marker. If the marker hash ≠ sha256 of its current body (CRLF read as LF, so a Git checkout with `core.autocrlf` is not an edit), the file was hand-edited. Report `skipped-edited` unless `force`.
 4. If the existing body equals the new body, report `unchanged`.
 5. Otherwise write and report `updated` (or `created`).
 
@@ -46,16 +46,26 @@ Parsing works line by line. Line numbers are 1-based.
 
 | Pattern (regex, multiline) | Creates |
 | --- | --- |
-| `^# Feature Specification:\s*(.+)$` | feature title, used as a tag `speckit-feature:<title>` |
-| `^- \*\*(FR-\d{3})\*\*:\s*(.+)$` | one `requirement`. `statement` = group 2 with any `[NEEDS CLARIFICATION: …]` removed and spaces collapsed. `title` = first 80 characters of the statement cut at the last space, no trailing punctuation |
+| `^# Feature Specification:\s*(.+)$` | feature title (returned by the parser; not stored, see Analysis A1) |
+| `^- \*\*(FR-\d{3})\*\*:\s*(.+)$` | one `requirement` with `kind: "functional"`. `statement` = group 2 with any `[NEEDS CLARIFICATION: …]` removed and spaces collapsed. `title` = first 80 characters of the statement cut at the last space, no trailing punctuation |
 | `\[NEEDS CLARIFICATION:\s*([^\]]+)\]` inside an FR line | one `clarification` with `question` = group 1, and a proposed link `CLAR -derived-from-> REQ` |
 | `^### User Story (\d+) - (.+?) \(Priority: P(\d)\)$` | starts story `n`; priority P1 → high, P2 → medium, P3+ → low, applied to every FR in the file |
-| `^\s*\d+\.\s*\*\*Given\*\*\s*(.+?),\s*\*\*When\*\*\s*(.+?),\s*\*\*Then\*\*\s*(.+)$` | one acceptance criterion `{ id: "AC-<story>-<n>", given, when, then }` in the current story |
+| `^\s*\d+\.\s*\*\*Given\*\*\s*(.+?),\s*\*\*When\*\*\s*(.+?),\s*\*\*Then\*\*\s*(.+)$` | one scenario `{ id: "AC-<story>-<n>", given, when, then }` in the current story. The parser keeps that ID; the stored item renumbers it `AC-<n>` (requirement) or `SC-<n>` (test-spec), the patterns spec 008 allows |
 
 Placement of scenarios:
 
 - File has exactly one FR: all scenarios go into that requirement's `acceptanceCriteria`.
-- File has more than one FR: each story with scenarios becomes one `test-spec` item, `title` = story title, `scenarios` = the criteria. No links are created (lossy, see below).
+- File has more than one FR: each story with scenarios becomes one `test-spec` item, `title` and `statement` = story title, `level: "e2e"`, `scenarios` = the criteria. No links are created (lossy, see below). Files with an export marker get no test-spec items; edit those scenarios in SpecCraft.
+
+### Import keys and tags (Analysis A1, 2026-12-18)
+
+Spec 008 allows tags matching `^[a-z0-9][a-z0-9-]{0,39}$`, so `speckit:<path>#FR-NNN` cannot be stored. Each imported item gets the tag `speckit` and the tag `speckit-<first 24 hex of sha256(key)>`, where `key` is:
+
+- `ref:<ID>` for an FR that names an ID (FR-001 of a marked file, or a `(REQ-NNNN)` suffix) when that ID is not in the store, for example when importing an export into a second store. A requirement repeated across exported files is then created once (SC-003).
+- `<relative path>#FR-NNN` for any other FR line.
+- `<relative path>#US<n>` for a test-spec item.
+
+An FR is `unchanged` when the item it maps to has the same statement (spaces collapsed) or its first evidence has the same `contentHash`.
 
 Evidence for each item: kind `doc`, `locator { path, startLine, endLine }`, `excerpt` = the source lines redacted and cut to 500 characters, `contentHash` = `sha256:` + hex of the source lines joined by `\n`.
 

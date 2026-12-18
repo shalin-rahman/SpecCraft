@@ -91,7 +91,7 @@ Each task names the tests it adds. All tests use `node --test` and run on a temp
   *Done 2026-12-16; also `verify without a store returns STORE_NOT_INITIALIZED`.*
 - [x] T012 Wire CLI `speccraft sync [--full] [--paths a,b] [--json] [--dry-run]` and `speccraft verify [--fail-on high] [--json]` through spec 010's command table. Tests: `verify exits 10 on fixture`, `verify exits 0 on fixed fixture` (the fixed fixture, in a temp copy, adds an `officerApproval` check to `closeMembership`, rejects LINK-0005 and LINK-0006, and deprecates REQ-0002, REQ-0003 and REQ-0004), `sync --json prints the report`.
   *Done 2026-12-16 in `test/cli-sync.test.js`; also `verify rejects an unknown --fail-on` and `sync --dry-run writes nothing`. On the fixed fixture REQ-0001 is `stale` (medium): the added check changes `closeMembership`, so EVD-0003 no longer matches.*
-- [ ] T013 If spec 011 is built, register MCP tool `spec-sync-run` with input `{ full?, paths?, dryRun?, idempotencyKey? }` through its registry; otherwise 011 registers it (mcp-tools.md §4.19). Test: `spec-sync-run returns the sync result`. **Deferred to spec 011 (D-34).**
+- [x] T013 If spec 011 is built, register MCP tool `spec-sync-run` with input `{ full?, paths?, dryRun?, idempotencyKey? }` through its registry; otherwise 011 registers it (mcp-tools.md §4.19). Test: `spec-sync-run returns the sync result`. **Deferred to spec 011 (D-34).** *Done 2026-12-18: registered by spec 011 in `src/mcp-tools.js`; the named test is in `test/mcp-server.test.js`.*
   *Not done 2026-12-16: spec 011 is not built, so 011 registers `spec-sync-run`.*
 
 ## Phase 5: Labelled sets, docs, converge

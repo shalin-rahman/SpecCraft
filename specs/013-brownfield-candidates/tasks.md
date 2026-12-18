@@ -1,7 +1,7 @@
 # Tasks: Brownfield candidates with evidence
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md)
-**Status**: T001–T013 done 2026-12-16 except T010 (waits for 011) and T011 (waits for 019). Amendment A1 tasks T014–T020 done 2026-12-16.
+**Status**: T001–T013 done 2026-12-16 except T011 (waits for 019); T010 done 2026-12-18 after spec 011. Amendment A1 tasks T014–T020 done 2026-12-16.
 **Prerequisite**: spec 008, 009 and 010 tasks done (store, service with `ctx.captureEvidence`, `test/helpers/spec-fixture.js` with `copyFixture`, `snapshotSpec`, `FIXED_CLOCK`, `HUMAN`, `AGENT_A`, `writeAgents`; CLI command table and `test/helpers/cli.js`).
 
 Service tests use `createSpecService({ root: dir, clock: FIXED_CLOCK, actor })` on `const { dir, cleanup } = copyFixture()`.
@@ -119,7 +119,7 @@ Spec 014 tasks T001 (fixture extension) adds LINK-0006, `REQ-0003 contradicts co
 
 ## Phase 5: Wiring and close
 
-- [ ] T010 If spec 011 is built, make `POST /api/reverse` pass `{ paths, kinds }` (011 HTTP contract, the `/api/reverse` row). Check: `npm test` for `test/http-*.test.js` passes. *Not done 2026-12-16: 011 is not built; `src/platform-http.js` has no `/api/reverse`.* **Deferred to spec 011 (D-34).**
+- [x] T010 If spec 011 is built, make `POST /api/reverse` pass `{ paths, kinds }` (011 HTTP contract, the `/api/reverse` row). Check: `npm test` for `test/http-*.test.js` passes. *Not done 2026-12-16: 011 is not built; `src/platform-http.js` has no `/api/reverse`.* **Deferred to spec 011 (D-34).** *Done 2026-12-18: spec 011 built the route in `src/http-routes.js`; test `POST /api/reverse passes paths and kinds to the service` in `test/http-server.test.js`.*
 - [ ] T011 Time `reverse({})` on the spec 019 1k generated fixture when it exists. Check: under 10 seconds (SC-004). If 019 is not built yet, record this in [checklists/requirements.md](checklists/requirements.md) as still open. *Open 2026-12-16: the 019 fixture now exists (019 T012). On a Windows 10 dev machine the 1k first run took 62.4 s (dry run 35.3 s, second run 3.8 s, 3,175 candidates). Not yet run on the CI runner.* **Deferred to spec 019 (D-34).**
 - [x] T012 Run `npm test`; all tests pass. Run `git diff --check`.
 - [x] T013 Tick [checklists/requirements.md](checklists/requirements.md) and set this spec's status to "Implemented, <date>".

@@ -30,16 +30,16 @@ Decisions marked "owner" were made by the project owner; "open" are choices made
 1. **Owner (D-19, D-20)**: not used here directly; scores and the findings index live in `.spec/.cache` like verification state.
 2. **Owner (D-26)**: impact metrics are spec 015. This spec's precision target (≥ 0.80) is product scope §8.
 3. **Open**: The fingerprint is `sha256(detector | sorted targets | key)`, where `key` is the detector's `fingerprintKey` or the normalised message. The 008 data model line 215 used the message alone; a stable key stops a reworded message from creating a new finding.
-4. **Open**: Finding targets may be item IDs, `code:` refs, or new `doc:` refs (`DOC_REF_PATTERN`, added to 008 data model §2). Doc review needs targets that are not stored items.
-5. **Open**: A run auto-resolves an open finding as `fixed` only when its detector ran and all its targets were in scope. A partial run never closes findings outside its scope.
-6. **Open**: A `fixed` finding that is detected again is reopened (state `open`, resolution cleared). `accepted-risk` and `false-positive` findings stay resolved and are counted as `suppressed`.
+4. **Confirmed by owner 2026-12-18**: Finding targets may be item IDs, `code:` refs, or new `doc:` refs (`DOC_REF_PATTERN`, added to 008 data model §2). Doc review needs targets that are not stored items.
+5. **Confirmed by owner 2026-12-18**: A run auto-resolves an open finding as `fixed` only when its detector ran and all its targets were in scope. A partial run never closes findings outside its scope.
+6. **Confirmed by owner 2026-12-18**: A `fixed` finding that is detected again is reopened (state `open`, resolution cleared). `accepted-risk` and `false-positive` findings stay resolved and are counted as `suppressed`.
 7. **Open**: `missing-acceptance-criteria` flags all four fixture requirements, so the 008 `expected.json` review block lists `["REQ-104","REQ-121","REQ-130","REQ-140"]` (008 tasks.md updated 2026-11-27).
 8. **Open**: `authorized` is not a vague term. It is a role qualifier in REQ-104.
 9. **Open**: The contradiction detector is word-based (restrictive vs permissive modal, ≥ 2 shared stems). It finds the REQ-104/REQ-121 pair and no other fixture pair. Severity `high`, confidence 0.6.
 10. **Open**: Scores are four dimensions per target, from open findings in this run only. No overall score (FR-008 says "not one opaque score").
 11. **Open**: The LLM provider config is `project.settings.llm`, validated by `validateProviderConfig`. A missing or invalid config is `PROVIDER_UNAVAILABLE`. LLM findings are capped at severity `medium` and confidence 0.6.
 12. **Open**: A `fetchImpl` option on `createSpecService` is for tests only; it is passed to `createProviderRouter`. The 009 contract lists it.
-13. **Open**: Agents need `propose` to run review (it creates proposed items), `read` to list findings, and `review` to resolve as `fixed`. `accepted-risk` and `false-positive` need a human.
+13. **Changed by owner 2026-12-18 (D-38)**: Agents need `propose` to run review (it creates proposed items) and `read` to list findings. Every manual resolution, `fixed` included, needs a human. Review runs still auto-resolve by decision 5.
 14. **Open**: `findings-index.json` is a cache file. It is rebuilt from `items/finding/` when missing or unreadable, and is not reported in `writes`.
 15. **Open**: Findings are excluded from `createItem`, `updateItem` and `transition`. This changes the 009 contract (§4 createItem line 209, updateItem, transition).
 

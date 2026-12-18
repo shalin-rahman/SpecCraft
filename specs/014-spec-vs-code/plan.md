@@ -17,13 +17,13 @@ Add `src/spec-graph.js` (store items and code graph to one knowledge graph) and 
 
 1. All rules are deterministic text and graph checks. No LLM, no network. The exact rules live in [data-model.md](data-model.md).
 2. Only approved links count as implementation or test evidence (product scope §6.4, where link review is defined). Proposed links are listed as candidates.
-3. H1 contradiction gives the class to the link's `from` item only. The `to` item keeps its coverage class and gets `conflicted` state. Without this, REQ-0001 could not be both `partial` and part of the REQ-121 contradiction (fixture item REQ-0004) that AC-07 asks for. A `contradicts` link from an item to a `code:` ref also gives the item `contradiction` (Open: added so the fixture can show a code-level contradiction for REQ-0003).
+3. H1 contradiction gives the class to the link's `from` item only. The `to` item keeps its coverage class and gets `conflicted` state. Without this, REQ-0001 could not be both `partial` and part of the REQ-121 contradiction (fixture item REQ-0004) that AC-07 asks for. A `contradicts` link from an item to a `code:` ref also gives the item `contradiction` (Confirmed by owner 2026-12-18; added so the fixture can show a code-level contradiction for REQ-0003).
 4. `stale` is decided by evidence `contentHash` (spec 008's function) and missing code endpoints. `detectDrift` is not used here because it compares two scans, and 014 keeps no previous scan. Spec 016 adds that.
 5. `src/spec-graph.js` is the single conversion from store data to a knowledge graph. Specs 015 and 016 import it.
 6. `verify` writes the cache only. `sync` writes the cache, findings (through spec 012) and one audit record. `verify` is safe to run in CI on a read-only checkout except for `.spec/.cache/`, which is gitignored. If the cache write fails with `EACCES` or `EROFS`, `verify` still returns its report and adds diagnostic `cache-write-failed`.
 7. Exit code 10 comes from the CLI layer (spec 010) when `failed` is true. `verify` itself does not exit.
 8. The undocumented check uses `exported` from the evidence provider, so private helpers are not reported.
-9. The fixture is extended, not replaced (Open). Spec 014 keeps every 008 item and LINK-0001 to LINK-0004, and adds REQ-0004 (imported REQ-121), EVD-0004 to EVD-0006 and LINK-0005 to LINK-0007 (tasks T001). Test links point at the test file, because test node IDs fail `CODE_REF_PATTERN`.
+9. The fixture is extended, not replaced (confirmed by owner 2026-12-18). Spec 014 keeps every 008 item and LINK-0001 to LINK-0004, and adds REQ-0004 (imported REQ-121), EVD-0004 to EVD-0006 and LINK-0005 to LINK-0007 (tasks T001). Test links point at the test file, because test node IDs fail `CODE_REF_PATTERN`.
 
 ## Affected Files
 

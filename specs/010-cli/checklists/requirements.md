@@ -23,4 +23,4 @@
 - [x] Audit operations `token.create` and `token.revoke` added to the 008 data model §6 enum.
 - [x] No new npm dependency.
 - [x] Open choices recorded in plan "Decisions" 3–10: `validate` definition, `--fail-on` default, JSON errors on stdout, agent env vs `--actor`, token audit ops, token writes outside the service, root walk, actor fallback.
-- [ ] Owner confirms plan decisions 3 and 5 (they change the CI and agent-facing behavior).
+- [x] Owner confirms plan decisions 3 and 5 *(confirmed 2026-12-18)* (they change the CI and agent-facing behavior).

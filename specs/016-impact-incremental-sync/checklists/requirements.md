@@ -20,5 +20,5 @@
 - [x] Cached and full scans give the same revision and the same verification result
 - [x] `src/path-guard.js` is reused from spec 009 task T003, not created here
 - [x] Owner approved impact recall ≥ 0.80 and precision ≥ 0.70 (D-26, 2026-11-27)
-- [ ] Spec 009 confirms the changeset `targets` field and open statuses
+- [x] Spec 009 confirms the changeset `targets` field and open statuses. *Closed 2026-12-18: spec 009 has no `targets` field and no `in-review` status. Resolution A2 in [tasks.md](../tasks.md) takes targets from operations and lists only `open` changesets (`src/impact.js`).*
 - [ ] Spec 019 confirms the labelled-set format and the 10k bench fixture

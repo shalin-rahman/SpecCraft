@@ -105,7 +105,7 @@ Service tests use `createSpecService({ root: copyFixture(), clock: FIXED_CLOCK, 
   - › `id must be FIND` → `"REQ-0001"` → `VALIDATION_FAILED`, path `id`.
   - › `missing finding` → `"FIND-9999"` → `NOT_FOUND`.
   - › `bad resolution` → `"wont-fix"` → `VALIDATION_FAILED`, path `resolution`.
-  - › `agent fixed needs review` → agent without `review` → `PERMISSION_DENIED`; with `review` → resolved.
+  - › `agent fixed refused` → agents with or without `review` → `HUMAN_APPROVAL_REQUIRED`; a human → resolved. *Changed 2026-12-18 for D-38; was `agent fixed needs review`.*
   - › `agent accepted-risk refused` → `HUMAN_APPROVAL_REQUIRED`.
   - › `already resolved` → `INVALID_TRANSITION`, details `{ id, state: "resolved", action: "resolve" }`.
   - › `blank rationale` → `"  "` → `RATIONALE_REQUIRED`.

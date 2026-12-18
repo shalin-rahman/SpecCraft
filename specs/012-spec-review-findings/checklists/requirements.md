@@ -26,4 +26,4 @@
 - [x] Audit operations `review.run` and `finding.resolve` are already in the 008 data model §6 enum.
 - [x] No new npm dependency.
 - [x] Open choices recorded in plan "Decisions" 3–15.
-- [ ] Owner confirms plan decisions 4 (doc targets), 5 and 6 (auto-resolve and reopen), and 13 (who may resolve).
+- [x] Owner confirms plan decisions 4 (doc targets), 5 and 6 (auto-resolve and reopen), and 13 (who may resolve). *2026-12-18: 4, 5 and 6 confirmed as built; 13 changed to human-only resolution (D-38).*

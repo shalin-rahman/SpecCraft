@@ -507,6 +507,38 @@ export const COMMANDS = Object.freeze([
     exitCode: (value) => (value.failed ? FINDINGS_EXIT_CODE : 0)
   },
   {
+    path: ["export"], positionals: none, mutation: true, format: "export",
+    options: { target: str, out: str, ids: str, force: { type: "boolean" } },
+    summary: "Write approved requirements as Spec Kit specs/<NNN>-<slug>/spec.md files (--target speckit)",
+    run({ service, values, root, io, options }) {
+      if (values.target !== "speckit") throw cliInvalid("target", "--target speckit is required; it is the only export target");
+      const ids = values.ids === undefined ? undefined : values.ids.split(",").map((id) => id.trim()).filter(Boolean);
+      return service.exportSpeckit(defined({
+        out: values.out === undefined ? undefined : rootRelative(root, io.cwd, values.out) || ".",
+        ids, force: values.force, ...options
+      }));
+    }
+  },
+  {
+    path: ["import"], positionals: none, mutation: true, format: "import",
+    options: { source: str, from: str },
+    summary: "Read Spec Kit specs/*/spec.md files as proposed items (--source speckit)",
+    run({ service, values, root, io, options }) {
+      if (values.source !== "speckit") throw cliInvalid("source", "--source speckit is required; it is the only import source");
+      return service.importSpeckit(defined({
+        from: values.from === undefined ? undefined : rootRelative(root, io.cwd, values.from) || ".", ...options
+      }));
+    }
+  },
+  {
+    path: ["agents", "generate"], positionals: none, mutation: true, format: "agents",
+    options: { target: str },
+    summary: "Write the SpecCraft section into AGENTS.md and CLAUDE.md (--target agents|claude for one)",
+    run: ({ service, values, options }) => service.generateAgentFiles(defined({
+      targets: values.target === undefined ? undefined : [values.target], ...options
+    }))
+  },
+  {
     path: ["token", "create"], positionals: none, options: { kind: str }, tokenCommand: true, format: "token-create", noRedact: true,
     summary: "Create an HTTP token for an actor (shown once)",
     run({ values, root, actor, io }) {

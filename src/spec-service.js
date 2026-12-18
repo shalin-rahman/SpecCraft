@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { AGENT_TARGETS, mergeAgentSection, renderAgentSection } from "./agent-files.js";
 import { can, loadAgents, requirePermission } from "./agent-permissions.js";
 import { BabelEvidenceProvider, lineRangeHash } from "./evidence-provider.js";
 import { FINDINGS_INDEX, recordFindings } from "./findings.js";
@@ -16,6 +17,8 @@ import { isTestFile } from "./code-graph.js";
 import { MAX_BUDGET, MIN_BUDGET, compileContextPackage } from "./context-compiler.js";
 import { ACTIONS, LINK_ACTIONS, applyTransition, canTransition, initialStatus, isBlank } from "./lifecycle.js";
 import { resolveInsideRoot } from "./path-guard.js";
+import { persistAtomically } from "./file-job-queue.js";
+import { listToolNames } from "./mcp-server.js";
 import { createProviderRouter } from "./provider-router.js";
 import { SCAN_CACHE_FILE, createCachingRegistry, incrementalScan, loadScanCache, scanSettings } from "./scan-cache.js";
 import { CODE_PREFIX } from "./spec-graph.js";
@@ -25,6 +28,10 @@ import {
   CATEGORIES, DETECTORS, REVIEWED_TYPES, SEVERITIES, itemText, parseRequirementDoc, runDetectors, scoreTargets
 } from "./review-engine.js";
 import { SpecError } from "./spec-errors.js";
+import {
+  collapse, exportBody, filePriority, isHandEdited, nextFolderNumber, oneLine, parseSpeckitSpec, readExportMarker,
+  renderSpeckitSpec, slugify, titleFromStatement
+} from "./speckit-bridge.js";
 import {
   ACTOR_KINDS, CHANGESET_STATUSES, CODE_REF_PATTERN, ITEM_TYPES, PREFIXES, SOURCES, compareIds, formatId, parseId,
   validateChangeset, validateItem, validateLink
@@ -72,12 +79,13 @@ const SYNC_DETECTORS = Object.freeze(["sync.contradiction", "sync.missing", "syn
   "sync.unverifiable"]);
 const SYNC_PATH_LIMIT = 100;
 
-// Methods owned by later specs (contract §9). The owner spec replaces each stub.
-const LATER_METHODS = Object.freeze({
-  exportSpeckit: "spec 017",
-  generateAgentFiles: "spec 017",
-  importSpeckit: "spec 017"
-});
+// Spec Kit interop and agent files (specs/017-speckit-agent-interop).
+const IMPORT_CONFIDENCE = 0.6;
+const IMPORT_FILE_LIMIT = 1_000_000;
+const RULE_LINK_TYPES = ["governed-by", "constrained-by"];
+const EDITABLE_STATUSES = ["approved", "draft", "proposed"];
+const CHANGESET_OPERATION_LIMIT = 100;
+const EXPORT_IDS_LIMIT = 1000;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const sha256Hex = (data) => createHash("sha256").update(data).digest("hex");
@@ -451,12 +459,17 @@ export function createSpecService({
       for (const entry of outcome.cache ?? []) {
         if (entry.listed) writes.push({ path: `.spec/.cache/${entry.name}`, action: "update" });
       }
+      // Files outside .spec/ (spec 017: exported spec.md, AGENTS.md, CLAUDE.md), written after the store records.
+      for (const entry of outcome.repoFiles ?? []) {
+        writes.push({ path: entry.path, action: entry.action, bytes: Buffer.byteLength(entry.content, "utf8") });
+      }
       if (options.dryRun) {
         if (outcome.error) throw outcome.error;
         return normalize({ result: outcome.result, writes, auditRecord: null });
       }
       if (ctx.projectChanged()) await store.writeProject(ctx.project);
       await writeFileEntries(files);
+      for (const entry of outcome.repoFiles ?? []) await persistAtomically(entry.absolute, entry.content);
       for (const entry of outcome.cache ?? []) {
         try {
           await store.writeCache(entry.name, entry.value);
@@ -1483,8 +1496,8 @@ export function createSpecService({
     }, async (ctx) => {
       const item = await store.readItem(id);
       if (!RESOLUTIONS.includes(resolution)) throw invalid("resolution", "enum", `must be one of: ${RESOLUTIONS.join(", ")}`);
-      if (resolution === "fixed") await requireAgent("review");
-      else if (!isHuman) throw humanApprovalRequired(resolution, { id });
+      // Every manual resolution needs a human (owner decision D-38). Review runs still close findings as fixed.
+      if (!isHuman) throw humanApprovalRequired(resolution, { id });
       if (item.state !== "open") {
         throw new SpecError("INVALID_TRANSITION", `Cannot resolve ${id} at ${item.state}`, { id, state: item.state, action: "resolve" });
       }
@@ -2179,11 +2192,389 @@ export function createSpecService({
     return { ok: checks.every((check) => check.ok), checks };
   }
 
-  // ---------- later specs (contract §9) ----------
+  // ---------- Spec Kit interop and agent files (spec 017, contracts/service-methods.md) ----------
 
-  const stubs = Object.fromEntries(Object.entries(LATER_METHODS).map(([name, owner]) => [name, async () => {
-    throw new SpecError("INTERNAL", `${name} is not available yet`, { owner });
-  }]));
+  // These methods take one object: their own fields plus dryRun and idempotencyKey (the HTTP routes merge them).
+  function speckitInput(input, allowed, method) {
+    if (input !== undefined && input !== null && !isObject(input)) throw invalid("input", "type", "must be an object");
+    const { dryRun, idempotencyKey, ...body } = input ?? {};
+    for (const key of Object.keys(body)) {
+      if (!allowed.includes(key)) throw invalid(key, "unknown", `is not accepted by ${method}`);
+    }
+    return { body, options: readOptions({ dryRun, idempotencyKey }) };
+  }
+
+  const joinRelative = (base, rest) => (base ? `${base}/${rest}` : rest);
+  const importTag = (key) => `speckit-${sha256Hex(key).slice(0, 24)}`;
+  const stamp = (ctx) => ({ createdAt: ctx.now, createdBy: who, updatedAt: ctx.now, updatedBy: who });
+
+  async function readTextIfExists(absolute) {
+    try {
+      return await readFile(absolute, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+      throw error;
+    }
+  }
+
+  async function listSubfolders(absolute) {
+    try {
+      const entries = await readdir(absolute, { withFileTypes: true });
+      return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+      throw error;
+    }
+  }
+
+  // Approved rules, required requirements and entities one approved outgoing link away (mapping contract).
+  function exportRelated(item, links, byId) {
+    const rules = new Map();
+    const requirements = new Map();
+    const entities = new Map();
+    for (const link of links) {
+      if (link.from !== item.id || link.status !== "approved") continue;
+      const other = byId.get(link.to);
+      if (!other || other.status !== "approved") continue;
+      if (other.type === "rule" && RULE_LINK_TYPES.includes(link.type)) rules.set(other.id, other);
+      else if (other.type === "requirement" && link.type === "requires") requirements.set(other.id, other);
+      else if (other.type === "entity") entities.set(other.id, other);
+    }
+    return { rules: [...rules.values()], requirements: [...requirements.values()], entities: [...entities.values()] };
+  }
+
+  async function exportSpeckit(input) {
+    const { body, options } = speckitInput(input, ["out", "ids", "force"], "exportSpeckit");
+    const { out = "specs", ids, force = false } = body;
+    let target;
+    return mutate("exportSpeckit", [body], options, async () => {
+      if (typeof out !== "string") throw invalid("out", "type", "must be a path");
+      if (typeof force !== "boolean") throw invalid("force", "type", "must be a boolean");
+      if (ids !== undefined) {
+        if (!Array.isArray(ids) || ids.length === 0 || ids.length > EXPORT_IDS_LIMIT) {
+          throw invalid("ids", "type", `must be an array of 1 to ${EXPORT_IDS_LIMIT} requirement IDs`);
+        }
+        ids.forEach((id, index) => {
+          if (typeof id !== "string") throw invalid(`ids[${index}]`, "type", "must be a string");
+          if (ids.indexOf(id) !== index) throw invalid(`ids[${index}]`, "unique", "must not repeat an ID");
+        });
+      }
+      await requireAgent("propose");
+      target = await resolveInsideRoot(root, out);
+    }, async (ctx) => {
+      const items = await store.listItems({}, { shared: true });
+      const byId = new Map(items.map((item) => [item.id, item]));
+      let chosen;
+      if (ids === undefined) {
+        chosen = items.filter((item) => item.type === "requirement" && item.status === "approved");
+      } else {
+        // Every ID is checked before any file is written (FR-006).
+        const missing = ids.filter((id) => !byId.has(id));
+        if (missing.length > 0) throw new SpecError("NOT_FOUND", `No item ${missing.join(", ")}`, { ids: missing });
+        const fields = [];
+        ids.forEach((id, index) => {
+          const item = byId.get(id);
+          if (item.type !== "requirement") fields.push({ path: `ids[${index}]`, rule: "must-be-requirement", message: `${id} is not a requirement` });
+          else if (item.status !== "approved") fields.push({ path: `ids[${index}]`, rule: "must-be-approved", message: `${id} is ${item.status}, not approved` });
+        });
+        if (fields.length > 0) throw new SpecError("VALIDATION_FAILED", fields[0].message, { fields });
+        chosen = ids.map((id) => byId.get(id));
+      }
+      chosen = [...chosen].sort((a, b) => compareIds(a.id, b.id));
+      const links = await store.listLinks({}, { shared: true });
+
+      // Folders already under `out`: a marker names the requirement a folder belongs to.
+      const folders = await listSubfolders(target.absolute);
+      const markerFolder = new Map();
+      const slugOwner = new Map();
+      for (const name of folders) {
+        const text = await readTextIfExists(join(target.absolute, name, "spec.md"));
+        const marker = text === null ? null : readExportMarker(text);
+        if (marker && !markerFolder.has(marker.id)) markerFolder.set(marker.id, name);
+        const slug = /^\d{3}-(.+)$/.exec(name)?.[1];
+        if (slug && !slugOwner.has(slug)) slugOwner.set(slug, marker?.id ?? null);
+      }
+      let next = Number(nextFolderNumber(folders));
+
+      const entries = [];
+      const repoFiles = [];
+      for (const item of chosen) {
+        let folder = markerFolder.get(item.id);
+        if (!folder) {
+          const base = slugify(item.title);
+          let slug = base;
+          for (let n = 2; slugOwner.has(slug) && slugOwner.get(slug) !== item.id; n += 1) slug = `${base}-${n}`;
+          slugOwner.set(slug, item.id);
+          folder = `${String(next).padStart(3, "0")}-${slug}`;
+          next += 1;
+        }
+        const path = joinRelative(target.relative, `${folder}/spec.md`);
+        const { absolute } = await resolveInsideRoot(root, path);
+        const content = renderSpeckitSpec(item, exportRelated(item, links, byId), { folder });
+        const existing = await readTextIfExists(absolute);
+        let action;
+        if (existing === null) action = "created";
+        else if (isHandEdited(existing) && !force) action = "skipped-edited";
+        else if (exportBody(existing) === exportBody(content)) action = "unchanged";
+        else action = "updated";
+        const warnings = (item.acceptanceCriteria ?? []).length === 0 ? ["no-acceptance-criteria"] : [];
+        entries.push({ id: item.id, folder: joinRelative(target.relative, folder), path, action, warnings });
+        if (action === "created" || action === "updated") {
+          repoFiles.push({ path, absolute, content, action: action === "created" ? "create" : "update" });
+        }
+      }
+      const result = { entries };
+      if (repoFiles.length === 0) return { result, files: [] };
+      const idsWith = (action) => entries.filter((entry) => entry.action === action).map((entry) => entry.id);
+      return {
+        result,
+        repoFiles,
+        audit: {
+          operation: "export", target: "*", beforeVersion: null, afterVersion: null,
+          summary: `export ${repoFiles.length} requirements to ${target.relative || "."}`,
+          details: { created: idsWith("created"), updated: idsWith("updated") }
+        }
+      };
+    });
+  }
+
+  async function importSpeckit(input) {
+    const { body, options } = speckitInput(input, ["from"], "importSpeckit");
+    const { from = "specs" } = body;
+    let source;
+    return mutate("importSpeckit", [body], options, async () => {
+      if (typeof from !== "string") throw invalid("from", "type", "must be a path");
+      await requireAgent("propose");
+      source = await resolveInsideRoot(root, from, { mustExist: true });
+      if (!(await stat(source.absolute)).isDirectory()) throw invalid("from", "type", "must name a folder");
+    }, async (ctx) => {
+      const items = await store.listItems({}, { shared: true });
+      const byId = new Map(items.map((item) => [item.id, item]));
+      // Earlier imports carry a `speckit-<hash>` tag of their source key (path#FR-NNN, path#USn or ref:<ID>).
+      const byTag = new Map();
+      for (const item of [...items].sort((a, b) => compareIds(a.id, b.id))) {
+        for (const tag of item.tags ?? []) if (tag.startsWith("speckit-") && !byTag.has(tag)) byTag.set(tag, item);
+      }
+      const evidenceIndex = new Map();
+      for (const item of items) {
+        if (item.type !== "evidence" || item.kind !== "doc" || item.status === "rejected" || !item.locator?.path) continue;
+        evidenceIndex.set([item.locator.path, item.locator.startLine, item.locator.endLine, item.contentHash].join("\u0000"), item);
+      }
+      // Updates already waiting in open change sets are not proposed again.
+      const pending = new Set();
+      for (const changeset of await store.listChangesets({ status: "open" })) {
+        for (const op of changeset.operations) if (op.op === "update") pending.add(`${op.target}\u0000${stableStringify(op.patch)}`);
+      }
+      const { source: itemSource, confidence } = sourceAndConfidence({ source: "imported", confidence: IMPORT_CONFIDENCE });
+      const status = initialStatus({ source: itemSource, actor: who });
+      const report = { created: [], unchanged: [], changesets: [], skipped: [] };
+      const files = [];
+      const createdIds = new Set();
+      const decoder = new TextDecoder("utf-8", { fatal: true });
+
+      const addItem = (item) => {
+        files.push({ kind: "item", value: item, expectedVersion: 0, action: "create" });
+        report.created.push(item.id);
+        createdIds.add(item.id);
+        byId.set(item.id, item);
+      };
+
+      // A changed source line becomes an update in a change set, never a second item (FR-010).
+      const proposeUpdate = (ops, key, existing, patch) => {
+        if (createdIds.has(existing.id)) return report.skipped.push({ path: key, reason: "duplicate" });
+        if (!EDITABLE_STATUSES.includes(existing.status)) return report.skipped.push({ path: key, reason: "not-editable" });
+        const pendingKey = `${existing.id}\u0000${stableStringify(patch)}`;
+        if (pending.has(pendingKey) || ops.some((op) => op.target === existing.id)) return report.unchanged.push(key);
+        pending.add(pendingKey);
+        return ops.push({ op: "update", target: existing.id, baseVersion: existing.version, patch });
+      };
+
+      for (const folder of await listSubfolders(source.absolute)) {
+        const path = joinRelative(source.relative, `${folder}/spec.md`);
+        const absolute = join(source.absolute, folder, "spec.md");
+        let info;
+        try {
+          info = await stat(absolute);
+        } catch (error) {
+          if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
+          throw error;
+        }
+        if (!info.isFile()) continue;
+        await resolveInsideRoot(root, path, { mustExist: true });
+        if (info.size > IMPORT_FILE_LIMIT) {
+          report.skipped.push({ path, reason: "file-too-large" });
+          continue;
+        }
+        let text;
+        try {
+          text = decoder.decode(await readFile(absolute));
+        } catch {
+          report.skipped.push({ path, reason: "not-utf8" });
+          continue;
+        }
+        text = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+        const parsed = parseSpeckitSpec(text, { path });
+        if (parsed.frs.length === 0) {
+          report.skipped.push({ path, reason: "no-functional-requirements" });
+          continue;
+        }
+        const lines = text.split("\n");
+        const evidenceFor = (startLine, endLine) => {
+          const contentHash = lineRangeHash(text, startLine, endLine);
+          const key = [path, startLine, endLine, contentHash].join("\u0000");
+          let evidence = evidenceIndex.get(key);
+          if (!evidence) {
+            const excerpt = redactSecrets(lines.slice(startLine - 1, endLine).join("\n")).slice(0, EXCERPT_LIMIT);
+            evidence = evidenceRecord(ctx, { id: ctx.nextId("EVD"), kind: "doc", locator: { path, startLine, endLine }, excerpt, contentHash });
+            evidenceIndex.set(key, evidence);
+            addItem(evidence);
+          }
+          return evidence.id;
+        };
+        const unchangedSource = (existing, contentHash) => byId.get(existing.evidence?.[0])?.contentHash === contentHash;
+
+        const priority = filePriority(parsed);
+        const markerId = parseId(parsed.marker?.id)?.prefix === "REQ" ? parsed.marker.id : null;
+        const ops = [];
+        const createdRequirements = [];
+        for (const fr of parsed.frs) {
+          const key = `${path}#${fr.key}`;
+          const origin = fr.key === "FR-001" && markerId ? markerId : fr.refId;
+          const tag = importTag(origin ? `ref:${origin}` : key);
+          const mapped = origin ? byId.get(origin) : undefined;
+          const existing = mapped?.type === "requirement" ? mapped : byTag.get(tag);
+          if (existing) {
+            if (collapse(existing.statement) === fr.statement || unchangedSource(existing, lineRangeHash(text, fr.startLine, fr.endLine))) {
+              report.unchanged.push(key);
+            } else {
+              proposeUpdate(ops, key, existing, { statement: fr.statement });
+            }
+            continue;
+          }
+          const evidenceId = evidenceFor(fr.startLine, fr.endLine);
+          const item = {
+            id: ctx.nextId("REQ"), type: "requirement", kind: "functional", priority, title: titleFromStatement(fr.statement),
+            statement: fr.statement, status, source: itemSource, confidence, version: 1, tags: ["speckit", tag],
+            evidence: [evidenceId], reviews: [], history: [historyEntry(ctx, "create", 1)], ...stamp(ctx)
+          };
+          byTag.set(tag, item);
+          createdIds.add(item.id);
+          createdRequirements.push({ fr, item, evidenceId });
+        }
+
+        // One FR: its scenarios are its acceptance criteria. Several: one test-spec per story (mapping contract).
+        const scenarios = parsed.stories.flatMap((story) => story.scenarios);
+        if (parsed.frs.length === 1 && createdRequirements.length === 1 && scenarios.length > 0) {
+          createdRequirements[0].item.acceptanceCriteria = scenarios.map(({ given, when, then }, index) => ({ id: `AC-${index + 1}`, given, when, then }));
+        }
+        for (const { fr, item, evidenceId } of createdRequirements) {
+          addItem(validateItem(item));
+          for (const question of fr.clarifications) {
+            const text2000 = question.slice(0, 2000);
+            const clarification = validateItem({
+              id: ctx.nextId("CLAR"), type: "clarification", title: clarificationTitle(text2000), statement: text2000, question: text2000,
+              target: item.id, answer: null, state: "open", answeredBy: null, answeredAt: null, status, source: itemSource, confidence,
+              version: 1, tags: ["speckit"], evidence: [evidenceId], reviews: [], history: [historyEntry(ctx, "create", 1)], ...stamp(ctx)
+            });
+            addItem(clarification);
+            const link = validateLink({
+              id: ctx.nextId("LINK"), from: clarification.id, to: item.id, type: "derived-from", status: "proposed", source: itemSource,
+              confidence, evidence: [evidenceId], rationale: `Imported from ${path}`, version: 1, ...stamp(ctx)
+            });
+            files.push({ kind: "link", value: link, expectedVersion: 0, action: "create" });
+            report.created.push(link.id);
+          }
+        }
+        if (parsed.frs.length > 1 && !parsed.marker) {
+          for (const story of parsed.stories) {
+            if (story.scenarios.length === 0) continue;
+            const key = `${path}#US${story.n}`;
+            const tag = importTag(key);
+            const storyScenarios = story.scenarios.map(({ given, when, then }, index) => ({ id: `SC-${index + 1}`, given, when, then }));
+            const existing = byTag.get(tag);
+            if (existing) {
+              if (stableStringify(existing.scenarios) === stableStringify(storyScenarios) ||
+                unchangedSource(existing, lineRangeHash(text, story.startLine, story.endLine))) {
+                report.unchanged.push(key);
+              } else {
+                proposeUpdate(ops, key, existing, { scenarios: storyScenarios });
+              }
+              continue;
+            }
+            const evidenceId = evidenceFor(story.startLine, story.endLine);
+            const title = oneLine(story.title).slice(0, 200);
+            const item = validateItem({
+              id: ctx.nextId("TEST"), type: "test-spec", level: "e2e", title, statement: title, scenarios: storyScenarios,
+              status, source: itemSource, confidence, version: 1, tags: ["speckit", tag], evidence: [evidenceId], reviews: [],
+              history: [historyEntry(ctx, "create", 1)], ...stamp(ctx)
+            });
+            byTag.set(tag, item);
+            addItem(item);
+          }
+        }
+        for (let start = 0; start < ops.length; start += CHANGESET_OPERATION_LIMIT) {
+          const changeset = await buildChangeset(ctx, {
+            title: `Import ${path}`.slice(0, 200), rationale: `Imported from ${path}`,
+            operations: ops.slice(start, start + CHANGESET_OPERATION_LIMIT)
+          });
+          files.push({ kind: "changeset", value: changeset, expectedVersion: 0, action: "create" });
+          report.changesets.push(changeset.id);
+        }
+      }
+      if (files.length === 0) return { result: report, files: [] };
+      return {
+        result: report,
+        files,
+        audit: {
+          operation: "import", target: "*", beforeVersion: null, afterVersion: null,
+          summary: `import from ${source.relative || "."}: ${report.created.length} created, ${report.changesets.length} change sets`,
+          details: { created: report.created, changesets: report.changesets }
+        }
+      };
+    });
+  }
+
+  async function generateAgentFiles(input) {
+    const { body, options } = speckitInput(input, ["targets"], "generateAgentFiles");
+    const { targets = ["agents", "claude"] } = body;
+    return mutate("generateAgentFiles", [body], options, async () => {
+      if (!Array.isArray(targets) || targets.length === 0) throw invalid("targets", "type", "must be a non-empty array");
+      targets.forEach((name, index) => {
+        if (!Object.hasOwn(AGENT_TARGETS, name)) {
+          throw invalid(`targets[${index}]`, "unknown-target", `must be one of: ${Object.keys(AGENT_TARGETS).join(", ")}`);
+        }
+        if (targets.indexOf(name) !== index) throw invalid(`targets[${index}]`, "unique", "must not repeat a target");
+      });
+      await requireAgent("propose");
+    }, async (ctx) => {
+      const projectName = ctx.project.name || basename(root);
+      const toolNames = listToolNames();
+      const results = [];
+      const repoFiles = [];
+      // Every file is merged before any is written, so a bad marker in one leaves both untouched.
+      for (const name of targets) {
+        const path = AGENT_TARGETS[name];
+        const { absolute } = await resolveInsideRoot(root, path);
+        const existing = await readTextIfExists(absolute);
+        const merged = mergeAgentSection(existing ?? "", renderAgentSection(name, { projectName, toolNames }), { file: path });
+        results.push({ target: name, path, action: merged.action });
+        if (merged.action !== "unchanged") {
+          repoFiles.push({ path, absolute, content: merged.text, action: existing === null ? "create" : "update" });
+        }
+      }
+      const result = { files: results };
+      if (repoFiles.length === 0) return { result, files: [] };
+      const paths = repoFiles.map((entry) => entry.path);
+      return {
+        result,
+        repoFiles,
+        audit: {
+          operation: "export", target: "*", beforeVersion: null, afterVersion: null,
+          summary: `generate agent files: ${paths.join(", ")}`, details: { files: paths }
+        }
+      };
+    });
+  }
 
   const service = {
     init,
@@ -2219,7 +2610,9 @@ export function createSpecService({
     impact,
     trace: traceItem,
     buildContext,
-    ...stubs
+    exportSpeckit,
+    importSpeckit,
+    generateAgentFiles
   };
   Object.defineProperty(service, "actor", { value: who, enumerable: true });
   Object.defineProperty(service, "store", { value: store, enumerable: true });

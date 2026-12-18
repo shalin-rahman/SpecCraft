@@ -21,7 +21,7 @@
 
 - [x] `createPlatformServer` and `isLoopbackAddress` keep their exports. Their only importers are `src/server.js` and `test/platform-http.test.js`.
 - [x] Body and rate-limit defaults are unchanged (FR-015).
-- [ ] Spec 010 CLI command names are not final. The mapping table follows this draft and defers to spec 010.
-- [ ] Service methods from specs 012 to 017 do not exist yet. Their tools and routes are tested with `test.skip` until they land.
-- [ ] Docs that list removed routes are outside this feature's write scope (T053).
-- [ ] `POST /api/init` and the `resolveFinding` human rule for `accepted-risk` and `false-positive` are not in the product scope route list. They are added here and in spec 012; confirm with the owner.
+- [x] Spec 010 CLI command names are not final. The mapping table follows this draft and defers to spec 010. *Closed 2026-12-18: spec 010 is built and every command in the [mapping table](../contracts/http-routes.md) exists in `src/cli.js`.*
+- [x] Service methods from specs 012 to 017 do not exist yet. Their tools and routes are tested with `test.skip` until they land. *Closed 2026-12-18: all methods in the mapping table exist in `src/spec-service.js`, and no test under `test/` is skipped.*
+- [x] Docs that list removed routes are outside this feature's write scope (T053). *Closed 2026-12-18: the owner asked for the docs update; see T053 in [tasks.md](../tasks.md).*
+- [x] `POST /api/init` and the `resolveFinding` human rule for `accepted-risk` and `false-positive` are not in the product scope route list. They are added here and in spec 012; confirm with the owner. *Owner, 2026-12-18: keep `/api/init` (D-37); every resolution, `fixed` included, needs a human (D-38).*

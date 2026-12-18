@@ -305,7 +305,7 @@ Values are rounded to 2 decimals. Suppressed findings do not count. Sorted by ta
 | 1 | `id` matches `ID_PATTERN` with prefix `FIND` | `VALIDATION_FAILED`, path `id` |
 | 2 | the finding exists | `NOT_FOUND` |
 | 3 | `resolution` is `fixed`, `accepted-risk` or `false-positive` | `VALIDATION_FAILED`, path `resolution` |
-| 4 | actor: `fixed` needs a human or an agent with `review`; `accepted-risk` and `false-positive` need a human | `PERMISSION_DENIED`; `HUMAN_APPROVAL_REQUIRED` |
+| 4 | actor: every resolution needs a human (D-38, 2026-12-18; before that, agents with `review` could resolve as `fixed`) | `HUMAN_APPROVAL_REQUIRED` |
 | 5 | `state` is `open` | `INVALID_TRANSITION`, details `{ id, state: "resolved", action: "resolve" }` |
 | 6 | `rationale` trimmed length 1–2000 | `RATIONALE_REQUIRED` |
 

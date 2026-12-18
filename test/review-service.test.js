@@ -275,10 +275,11 @@ describe("resolveFinding", () => {
       (error) => assert.equal(field(error).path, "resolution"));
   });
 
-  test("agent fixed needs review", async () => {
-    const { as } = await reviewed();
-    await rejectsWith(as(AGENT_A).resolveFinding("FIND-0001", { resolution: "fixed", rationale: "Done" }), "PERMISSION_DENIED");
-    const { result } = await as(AGENT_B).resolveFinding("FIND-0001", { resolution: "fixed", rationale: "Done" });
+  test("agent fixed refused", async () => {
+    const { as, human } = await reviewed();
+    await rejectsWith(as(AGENT_A).resolveFinding("FIND-0001", { resolution: "fixed", rationale: "Done" }), "HUMAN_APPROVAL_REQUIRED");
+    await rejectsWith(as(AGENT_B).resolveFinding("FIND-0001", { resolution: "fixed", rationale: "Done" }), "HUMAN_APPROVAL_REQUIRED");
+    const { result } = await human.resolveFinding("FIND-0001", { resolution: "fixed", rationale: "Done" });
     assert.equal(result.item.state, "resolved");
   });
 

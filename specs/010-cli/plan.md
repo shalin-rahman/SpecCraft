@@ -31,9 +31,9 @@ Decisions marked "owner" were made by the project owner; "open" are choices made
 
 1. **Owner (D-21)**: per-person tokens, hashed in `agents.json`; CLI needs no token.
 2. **Owner (D-25)**: Node ≥ 22; the bin check is added by spec 019.
-3. **Open**: `validate` is `doctor` plus a dry-run `reviewSpec` over every stored item, with `--fail-on` default `high`. Product scope §6.8 names `validate` but does not define it.
+3. **Confirmed by owner 2026-12-18**: `validate` is `doctor` plus a dry-run `reviewSpec` over every stored item, with `--fail-on` default `high`. Product scope §6.8 names `validate` but does not define it.
 4. **Open**: `review` and `verify` also default `--fail-on high`, so all three gates behave the same.
-5. **Open**: With `--json`, errors go to stdout as the envelope, not to stderr, so a caller reads one stream.
+5. **Confirmed by owner 2026-12-18**: With `--json`, errors go to stdout as the envelope, not to stderr, so a caller reads one stream.
 6. **Open**: `--actor` with `SPECCRAFT_AGENT_ID` set may not name a human. This stops an agent from picking a human identity by flag.
 7. **Open**: Token writes add audit operations `token.create` and `token.revoke` with `target: "*"`. The 008 data model §6 operation enum is extended in the same change (spec 008 data-model.md updated 2026-11-27).
 8. **Open**: `src/actor-tokens.js` writes `agents.json`. Spec 009 plan decision 7 says the service never writes it; that still holds, because token writes do not go through the service.

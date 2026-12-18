@@ -2,7 +2,7 @@
 
 **Feature Branch**: `017-speckit-agent-interop`
 **Created**: 2026-11-27
-**Status**: Draft, 2026-11-27
+**Status**: Implemented, 2026-12-18 (see [tasks.md](tasks.md) Analysis for the six resolved contradictions)
 **Scope**: [product scope](../../docs/product-scope.md), criterion AC-09 and FR-018, FR-019
 
 ## User Scenarios & Testing
@@ -77,7 +77,7 @@ A developer runs `speccraft agents generate`. SpecCraft writes a section into `A
 - **FR-006**: Export MUST reject IDs that are not approved requirements with `VALIDATION_FAILED`, and unknown IDs with `NOT_FOUND`. It checks all IDs before writing any file.
 - **FR-007**: Import MUST read `<from>/*/spec.md`, with `from` defaulting to `specs`, one level deep, in sorted folder order.
 - **FR-008**: Import MUST create each new item at status `proposed`, source `imported`, confidence `0.6`, with one evidence item of kind `doc` whose locator gives the relative path, start line and end line of the source text.
-- **FR-009**: Import MUST tag each item `speckit:<relative path>#<FR-NNN>` (or `#US<n>` for test-spec items) and use that tag to detect re-imports.
+- **FR-009**: Import MUST tag each item with a key derived from `<relative path>#<FR-NNN>` (or `#US<n>` for test-spec items) and use that tag to detect re-imports. The stored tag is `speckit-<hash of the key>`, because spec 008 tags allow only `[a-z0-9-]` ([contracts/speckit-mapping.md](contracts/speckit-mapping.md), "Import keys and tags").
 - **FR-010**: Import of a line whose tag already exists with the same evidence `contentHash` MUST report `unchanged` and write nothing. A changed line MUST create an open change set against the existing item, never a second item.
 - **FR-011**: Import MUST map `[NEEDS CLARIFICATION: <q>]` to a `CLAR` item linked to the requirement with a proposed `derived-from` link.
 - **FR-012**: Neither export nor import MUST require Spec Kit, Python, `uv` or network access.

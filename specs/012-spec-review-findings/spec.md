@@ -33,7 +33,7 @@ A developer runs review twice. The second run creates nothing new. They fix REQ-
 
 A tech lead decides a vague-term finding is acceptable and resolves it as `accepted-risk` with a reason. The next run does not reopen it.
 
-**Independent Test**: A human `resolveFinding(id, { resolution: "accepted-risk", rationale: "Marketing text" })` sets `state: "resolved"`. The next run counts it in `counts.suppressed` and leaves it resolved. An agent with `review` permission may resolve as `fixed` but gets `HUMAN_APPROVAL_REQUIRED` for `accepted-risk`.
+**Independent Test**: A human `resolveFinding(id, { resolution: "accepted-risk", rationale: "Marketing text" })` sets `state: "resolved"`. The next run counts it in `counts.suppressed` and leaves it resolved. An agent gets `HUMAN_APPROVAL_REQUIRED` for every resolution, `fixed` included (D-38, 2026-12-18).
 
 ### User Story 4 - Review stored items (Priority: P2)
 
@@ -75,7 +75,7 @@ A team with a configured provider runs `speccraft review --llm`. Extra findings 
 
 - **FR-012-04**: The fingerprint MUST be computed as data model §4.1 says. A run MUST NOT create a second finding with the fingerprint of an existing one.
 - **FR-012-05**: A repeat run MUST update, reopen, suppress or auto-resolve existing findings by the rules in data model §4.3.
-- **FR-012-06**: `resolveFinding` MUST follow data model §6: `fixed` for humans and agents with `review`; `accepted-risk` and `false-positive` for humans only; a rationale is always required.
+- **FR-012-06**: `resolveFinding` MUST follow data model §6: every resolution (`fixed`, `accepted-risk`, `false-positive`) needs a human actor (D-38, 2026-12-18); a rationale is always required. Review runs still auto-resolve findings as `fixed` (FR-012-05).
 - **FR-012-07**: Findings MUST NOT be created or changed through `createItem`, `updateItem` or `transition`.
 
 ### Results and scores

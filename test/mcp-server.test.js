@@ -331,6 +331,34 @@ describe("tools on the fixture", () => {
     await client.close();
   });
 
+  // Deferred from spec 015 T010 (D-34): spec 011 registered the context tool.
+  test("spec-context-build returns the manifest", async () => {
+    const client = await session({ root: await fixture() });
+    const result = await client.call("spec-context-build", { target: "REQ-0001", budget: 2000 });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.equal(result.structuredContent.target, "REQ-0001");
+    assert.ok(result.structuredContent.estimatedTokens <= 2000);
+    await client.close();
+  });
+
+  test("spec-context-build with budget 100 gives VALIDATION_FAILED", async () => {
+    const client = await session({ root: await fixture() });
+    const result = await client.call("spec-context-build", { target: "REQ-0001", budget: 100 });
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.error.code, "VALIDATION_FAILED");
+    await client.close();
+  });
+
+  // Deferred from spec 014 T013 (D-34): spec 011 registered the sync tool.
+  test("spec-sync-run returns the sync result", async () => {
+    const client = await session({ root: await fixture() });
+    const result = await client.call("spec-sync-run", { dryRun: true });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.ok(Array.isArray(result.structuredContent.result.requirements));
+    assert.equal(result.structuredContent.auditRecord, null);
+    await client.close();
+  });
+
   test("uninitialized store returns STORE_NOT_INITIALIZED", async () => {
     const dir = await mkdtemp(join(tmpdir(), "speccraft-mcp-empty-"));
     cleanups.push(() => rm(dir, { recursive: true, force: true }));

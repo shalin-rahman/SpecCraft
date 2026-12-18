@@ -1,6 +1,6 @@
 # Service methods, CLI and HTTP for spec 017
 
-All three are methods on the object returned by `createSpecService({ root, clock, actor })` in `src/spec-service.js`. The service delegates to `src/speckit-bridge.js` and `src/agent-files.js`. Mutations return `{ result, writes, auditRecord }` as in [product scope §6.6](../../../docs/product-scope.md), where the service layer is defined.
+All three are methods on the object returned by `createSpecService({ root, clock, actor })` in `src/spec-service.js`. The service delegates to `src/speckit-bridge.js` and `src/agent-files.js`. Mutations return `{ result, writes, auditRecord }` as in [product scope §6.6](../../../docs/product-scope.md), where the service layer is defined. Each method takes one object that holds its own fields and `dryRun` and `idempotencyKey`, which is how the spec 011 HTTP routes call it; any other field fails with `VALIDATION_FAILED`, rule `unknown`.
 
 ## exportSpeckit
 
@@ -19,7 +19,7 @@ service.exportSpeckit({ out = "specs", ids, force = false, dryRun = false, idemp
 }
 ```
 
-- `writes`: `[{ path, bytes }]` for `created` and `updated` entries only.
+- `writes`: `[{ path, action, bytes }]` for `created` and `updated` entries only, `action` being `create` or `update`.
 - `auditRecord`: one record with `operation: "export"`, `target: "*"` and `summary: "export <n> requirements to <out>"` (spec 008 data model §6, the audit record), or `null` if nothing was written. Open: `export` is added to the 008 operation list for this.
 - Errors: `STORE_NOT_INITIALIZED`, `PATH_OUTSIDE_ROOT` (`out`), `NOT_FOUND` (`details.ids`), `VALIDATION_FAILED` (`details.fields: [{ field: "ids[1]", rule: "must-be-approved" }]`), `PERMISSION_DENIED`.
 
@@ -40,8 +40,9 @@ service.importSpeckit({ from = "specs", dryRun = false, idempotencyKey })
 }
 ```
 
-- `reason` values: `no-functional-requirements`, `file-too-large`, `not-utf8`.
-- Item creation goes through the same service create path as any other create, so each item gets its own audit record (AC-10).
+- `reason` values: `no-functional-requirements`, `file-too-large`, `not-utf8` for files; `not-editable`, `duplicate` for lines.
+- One audit record per import that writes anything: `operation: "import"`, `target: "*"`, `details: { created, changesets }` (FR-016, AC-10). (Analysis A4, 2026-12-18: this replaces "one audit record per item", which contradicted FR-016.)
+- `skipped` also lists single lines, keyed `<path>#FR-NNN` or `<path>#USn`: `not-editable` when the item they map to is deprecated or rejected, `duplicate` when one run meets the same requirement twice with different text.
 - Errors: `STORE_NOT_INITIALIZED`, `PATH_OUTSIDE_ROOT`, `PERMISSION_DENIED`.
 
 ## generateAgentFiles
@@ -53,7 +54,8 @@ service.generateAgentFiles({ targets = ["agents", "claude"], dryRun = false, ide
 - `targets`: `agents` writes `AGENTS.md`, `claude` writes `CLAUDE.md`, both at the repository root.
 - `result`: `{ files: [ { target: "agents", path: "AGENTS.md", action: "created" | "updated" | "appended" | "unchanged" } ] }`.
 - Errors: `VALIDATION_FAILED` with `rule: "unbalanced-markers"` or `rule: "duplicate-markers"` or `rule: "unknown-target"`; `PERMISSION_DENIED`.
-- Does not need an initialized store. If `.spec/project.json` exists, the project name is used; otherwise the folder name.
+- Needs an initialized store (decision D-32, product scope §11); without one it fails with `STORE_NOT_INITIALIZED`. The project name comes from `.spec/project.json` `name`, else the root folder name.
+- `auditRecord`: one record with `operation: "export"`, `target: "*"`, `details: { files }`, or `null` when no file changed. (Analysis A3, 2026-12-18: the 008 operation list has no agent-files operation; generate writes repository files as export does.)
 
 ## CLI (spec 010 owns parsing; these are the 017 commands)
 

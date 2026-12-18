@@ -440,3 +440,10 @@ Decided by the owner on 2026-12-17, while getting the 10k benchmark to pass:
 | --- | --- | --- |
 | D-35 | `npm run bench` builds its test repository in the OS temp folder, outside the project, so Git tools and editors watching the project do not slow the timed steps (spec 021) | Keep it in `benchmarks/.generated/` and ask contributors to exclude the folder; only make sync faster |
 | D-36 | A `list` without `--status`, `--source` or `--tag` picks its page from file names and opens only the items on that page. A broken item file elsewhere no longer fails that call; `doctor` and filtered lists still find it (spec 022) | Keep opening every item on every list |
+
+Decided by the owner on 2026-12-18, while closing open plan decisions before spec 018:
+
+| ID | Decision | Rejected options |
+| --- | --- | --- |
+| D-37 | Keep `POST /api/init`, so an HTTP client can create a store; it maps to the `init` service method (spec 011 route table) | Store creation through the CLI only |
+| D-38 | Every manual `resolveFinding` needs a human actor, `fixed` included. Review and sync runs still close findings as `fixed` by the spec 012 scope rule | Agents with `review` may mark `fixed` (as first built); any actor with `review` may resolve |

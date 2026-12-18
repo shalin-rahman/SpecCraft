@@ -31,7 +31,7 @@ The list page shows from each `Item`: `id`, `type`, `title`, `status`, `source`,
 
 Transition `action` values the UI sends: `approve` and `reject` from `proposed`; `deprecate` from `approved`. Rationale is required for all three (422 `RATIONALE_REQUIRED` when empty). Transitions carry no `expectedVersion`; the service checks the state machine (009 contract, `transition`).
 
-`resolution` values are fixed by spec 012 (data model §6, where `resolveFinding` is defined): `fixed`, `accepted-risk`, `false-positive`. The UI offers all three to a human; the server rejects `accepted-risk` and `false-positive` from an agent with 403 `HUMAN_APPROVAL_REQUIRED`.
+`resolution` values are fixed by spec 012 (data model §6, where `resolveFinding` is defined): `fixed`, `accepted-risk`, `false-positive`. The UI offers all three to a human; the server rejects every resolution from an agent with 403 `HUMAN_APPROVAL_REQUIRED` (D-38).
 
 Change set operations do not carry the target's current value. For each `update`, `deprecate` and `unlink` operation, the change set page calls `getItem(target)` (or reads the link from `links`) and shows the current value next to the `patch`. A 404 shows "Target no longer exists".
 

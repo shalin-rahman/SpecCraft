@@ -39,7 +39,7 @@ Run it rather than relying on `list` to spot damage. A plain `list` (no `--statu
 
 **Tokens for the HTTP API.** `speccraft token create --actor agent:claude-code --kind agent` prints a token once and stores only its SHA-256 hash in `.spec/agents.json`. `speccraft token revoke --actor agent:claude-code` removes it. Only a human can create or revoke tokens. See [Call the HTTP API](#call-the-http-api).
 
-Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact`, `trace` and `context` are available. `export`, `import`, `serve`, `mcp` and the other commands listed in the contract belong to specs 011 and 017 and are not available yet.
+Exit codes: 0 success, 2 invalid input, 3 not found, 4 version conflict or invalid transition, 5 permission denied, 6 store not initialized, 7 store corrupt, 1 other errors. `review`, `validate` and `verify` exit 10 when they find something at or above `--fail-on`. The full table is in [contract §7](../specs/010-cli/contracts/cli-commands.md#7-exit-codes). `review`, `reverse`, `sync`, `verify`, `impact`, `trace`, `context`, `export`, `import`, `agents generate`, `serve` and `mcp` are available.
 
 ### Compare the spec with the code
 
@@ -158,6 +158,37 @@ It starts at the item, follows approved links up to three steps, scores what it 
 - **Verification.** Item headings show `verified`, `stale` or `conflicted` when `.spec/.cache/verification.json` was computed from the current store. Run `speccraft verify` for that: `sync` records findings after it writes the cache, so its cache never matches, and the manifest then says `verification: "not-run"`.
 
 The same store and code give the same bytes, with no timestamps, so an agent pipeline can cache packages by hash. `context` writes nothing.
+
+### Export to and import from Spec Kit
+
+`export` writes each approved requirement as a [GitHub Spec Kit](https://github.com/github/spec-kit) feature file, so `/speckit.plan` and `/speckit.tasks` can work from it. `import` reads Spec Kit `spec.md` files as proposed items. Neither needs Spec Kit, Python or network access ([spec 017](../specs/017-speckit-agent-interop/spec.md)).
+
+```powershell
+speccraft export --target speckit                   # every approved requirement, into specs/
+speccraft export --target speckit --ids REQ-0001 --out product-specs
+speccraft import --source speckit                   # reads specs/*/spec.md
+speccraft import --source speckit --from product-specs --dry-run
+```
+
+- **Folders.** Each requirement gets `<out>/<NNN>-<slug>/spec.md`. The number is one above the highest folder number already in `<out>`, and existing numbers are never reused. If this repository also uses Spec Kit for its own features, pass `--out` to keep product requirements out of that folder.
+- **Marker.** Line 1 of an exported file is `<!-- speccraft:export id=REQ-0001 version=2 hash=sha256:… -->`. A later export rewrites the file only while its body still matches that hash. A file edited by hand is reported as `skipped-edited` unless you pass `--force`. A Git checkout that turns LF into CRLF does not count as an edit.
+- **Import.** Each `FR-NNN` line becomes a requirement at status `proposed`, source `imported`, confidence 0.6, with `doc` evidence pointing at its file and line. When a file has one FR, its acceptance scenarios become that requirement's acceptance criteria. When it has several, each user story with scenarios becomes a `test-spec` item, which reviewers link by hand. `[NEEDS CLARIFICATION: …]` becomes a clarification with a proposed `derived-from` link. Nothing is approved.
+- **Re-import.** Running `import` again reports unchanged lines as `unchanged` and writes nothing. A changed line opens a change set for a human to review; it never makes a second item. In a file that SpecCraft exported, `FR-001` and any `(REQ-NNNN)` line map back to the original requirement.
+- **Skipped files.** Files are skipped as `no-functional-requirements`, `file-too-large` (over 1,000,000 bytes) or `not-utf8`. A single line is skipped as `not-editable` when its item is deprecated or rejected, and as `duplicate` when one import run meets the same requirement twice with different text.
+
+What a round trip loses:
+
+| Lost on export | Lost on import of files SpecCraft did not write |
+| --- | --- |
+| `source`, `confidence`, reviews, history and evidence records; the marker keeps the ID and version | Which scenarios test which FR when a file has several FRs |
+| `kind` (functional, non-functional …) | Success Criteria, Assumptions, Key Entities and Edge Cases |
+| Links other than `requires`, `constrained-by`, `governed-by` and links to entities | `plan.md`, `tasks.md` and `checklists/` |
+
+### Agent instruction files
+
+`speccraft agents generate` writes a SpecCraft section into `AGENTS.md` and `CLAUDE.md` at the repository root. The section tells a coding agent how to connect over MCP, which tools to use before changing code, and that only a human approves knowledge. `--target agents` or `--target claude` writes one file.
+
+The section sits between `<!-- speccraft:begin -->` and `<!-- speccraft:end -->`. Text outside the markers is never changed, and the file keeps its line endings and any byte-order mark. A file without markers gets the section appended after one blank line. A file with a single marker or repeated markers fails with `VALIDATION_FAILED` and nothing is written. Tool names come from the MCP server's own list, so the text cannot name a tool that does not exist. The command needs an initialized store (decision D-32).
 
 ## Start the HTTP API
 

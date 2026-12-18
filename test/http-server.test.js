@@ -364,6 +364,25 @@ describe("HTTP API on the fixture", () => {
     assert.equal(reply.text.includes("boom"), false);
     assert.match(logs.join("\n"), /boom/);
   });
+
+  // Deferred from spec 013 T010 (D-34): spec 011 built the route.
+  test("POST /api/reverse passes paths and kinds to the service", async () => {
+    const dir = await fixture();
+    const { human } = await tokens(dir);
+    const calls = [];
+    const serviceFactory = () => ({
+      reverse: async (input, options) => {
+        calls.push({ input, options });
+        return { result: { candidates: [], evidence: [], links: [], skipped: [] }, writes: [], auditRecord: null };
+      }
+    });
+    const { call } = await start({ root: dir, serviceFactory });
+    const reply = await call("POST", "/api/reverse?dryRun=true", {
+      token: human, body: { paths: ["src/membership.js"], kinds: ["route"] }
+    });
+    assert.equal(reply.status, 200, reply.text);
+    assert.deepEqual(calls, [{ input: { paths: ["src/membership.js"], kinds: ["route"] }, options: { dryRun: true } }]);
+  });
 });
 
 // Read-only POST routes; their replies are not mutation envelopes.
@@ -436,8 +455,29 @@ describe("route coverage", () => {
       if (!route.mutation || READ_POSTS.has(key) || reply.status >= 300) continue;
       assert.deepEqual(Object.keys(reply.body).sort(), ["auditRecord", "result", "writes"], key);
     }
-    // Spec 017 methods are still stubs.
-    assert.equal(seen.get("POST /api/export/speckit").body.error.code, "INTERNAL");
+    // Spec 017 replaced the stubs: export wrote the four approved requirements, import read them back unchanged.
+    assert.equal(seen.get("POST /api/export/speckit").status, 200);
+    assert.equal(seen.get("POST /api/export/speckit").body.result.entries.length, 4);
+    assert.equal(seen.get("POST /api/import/speckit").body.result.unchanged.length, 4);
+  });
+
+  test("http import returns result writes auditRecord", async () => {
+    const { dir, call } = await start();
+    const { agent, human } = await tokens(dir);
+    await mkdir(join(dir, "specs", "001-officers"), { recursive: true });
+    await writeFile(join(dir, "specs", "001-officers", "spec.md"), "# Feature Specification: Officers\n\n- **FR-001**: Only branch managers approve closures.\n");
+    const dry = await call("POST", "/api/import/speckit?dryRun=true", { token: agent, body: {} });
+    assert.equal(dry.status, 200, dry.text);
+    assert.equal(dry.body.auditRecord, null);
+    const reply = await call("POST", "/api/import/speckit", { token: agent, body: { from: "specs" } });
+    assert.equal(reply.status, 200, reply.text);
+    assert.deepEqual(Object.keys(reply.body).sort(), ["auditRecord", "result", "writes"]);
+    assert.equal(reply.body.result.created.length, 2, "one requirement and its doc evidence");
+    assert.ok(reply.body.writes.some((write) => write.path.startsWith(".spec/items/requirement/")));
+    assert.equal(reply.body.auditRecord.operation, "import");
+    assert.deepEqual(reply.body.auditRecord.actor, { id: "a1", kind: "agent" });
+    const unknown = await call("POST", "/api/import/speckit", { token: human, body: { source: "jira" } });
+    assert.equal(unknown.status, 400);
   });
 });
 

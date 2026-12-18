@@ -189,7 +189,36 @@ function traceRows(result) {
   return rows;
 }
 
+// Spec 017: one row per export entry (`created  specs/020-…/spec.md  REQ-0001`), with warnings below it.
+function exportRows(value, { dryRun }) {
+  const rows = [];
+  for (const entry of value.result.entries) {
+    rows.push(`${entry.action}  ${entry.path}  ${entry.id}`);
+    for (const warning of entry.warnings) rows.push(`  warning: ${warning}`);
+  }
+  if (rows.length === 0) rows.push("no approved requirements to export");
+  if (dryRun) rows.unshift("dry run: nothing written");
+  return rows;
+}
+
+function importRows(value, { dryRun }) {
+  const { created, unchanged, changesets, skipped } = value.result;
+  const rows = [`${created.length} created, ${changesets.length} change sets, ${unchanged.length} unchanged, ${skipped.length} skipped`];
+  for (const id of created) rows.push(`created  ${id}`);
+  for (const id of changesets) rows.push(`opened  ${id}`);
+  for (const key of unchanged) rows.push(`unchanged  ${key}`);
+  for (const entry of skipped) rows.push(`skipped  ${entry.path}  ${entry.reason}`);
+  if (dryRun) rows[0] = `dry run: ${rows[0]}`;
+  return rows;
+}
+
 const FORMATS = {
+  export: (value, options) => lines(exportRows(value, options)),
+  import: (value, options) => lines(importRows(value, options)),
+  agents: (value, { dryRun }) => lines([
+    ...(dryRun ? ["dry run: nothing written"] : []),
+    ...value.result.files.map((file) => `${file.action}  ${file.path}`)
+  ]),
   impact: (value) => lines(impactRows(value)),
   trace: (value) => lines(traceRows(value)),
   // Spec 015: `--format md` (default) prints the package text only; `--format json` the whole manifest.

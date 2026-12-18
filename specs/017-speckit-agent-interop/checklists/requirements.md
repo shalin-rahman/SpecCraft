@@ -21,4 +21,5 @@
 - [x] Spec 011 exports `listToolNames()` from `src/mcp-server.js` (011 FR-017 and task T023a).
 - [x] Spec 011 keeps export, import and generate off MCP (011 MCP tools contract, the list of service methods kept off MCP).
 - [x] The export audit record uses the 008 audit fields (`operation: "export"`, `target: "*"`). `export` was added to the 008 operation list.
-- [ ] Owner confirms the Open choices: the `export` audit operation and the import change set title `Import <path>`.
+- [x] Implementation analysis, 2026-12-18: six contradictions between this spec and the 008 schema or decision D-32 were found and resolved; see [tasks.md](../tasks.md), Analysis A1–A6.
+- [x] Owner confirms the Open choices: the `export` audit operation (also used by agent file generation, A3), the import change set title `Import <path>`, and the resolutions A1–A6. *(Confirmed as built 2026-12-18.)*

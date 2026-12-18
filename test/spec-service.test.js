@@ -654,9 +654,10 @@ describe("doctor", () => {
 });
 
 describe("later methods", () => {
-  test("later methods are stubs", async () => {
+  test("later specs replaced every stub", async () => {
     const { human } = await setup();
-    await rejectsWith(human.exportSpeckit({}), "INTERNAL", (error) => assert.equal(error.details.owner, "spec 017"));
+    // Spec 017 replaced the Spec Kit and agent file stubs; an unknown field is an input error.
+    await rejectsWith(human.exportSpeckit({ target: "speckit" }), "VALIDATION_FAILED");
     // Specs 015 and 016 replaced the buildContext, impact and trace stubs; an empty call is now an input error.
     await rejectsWith(human.buildContext({}), "VALIDATION_FAILED");
     await rejectsWith(human.impact(), "VALIDATION_FAILED");
