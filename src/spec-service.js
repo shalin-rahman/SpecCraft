@@ -47,6 +47,13 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,200}$/;
 const HISTORY_LIMIT = 50;
 const WRITE_CONCURRENCY = 16;
 const PRELOAD_CONCURRENCY = 32;
+// Code facts built from a scan cache alone, by cache object then scan revision (codeFacts recheck, spec 029).
+const CACHED_FACTS = new WeakMap();
+// Context lookups per code graph and per scan, built once (spec 029).
+const CODE_INFO = new WeakMap();
+const SCANNED_PATHS = new WeakMap();
+// Rounds of "recheck the files the package used, compile again" before the last compile is returned.
+const CONTEXT_RECHECK_ROUNDS = 3;
 const EXCERPT_LIMIT = 500;
 const SNIPPET_LIMIT = 160;
 const STALE_LOCK_MS = 10 * 60 * 1000;
@@ -1634,7 +1641,9 @@ export function createSpecService({
   // Code facts for compare and impact (spec 016). With the default provider the scan goes through the scan cache:
   // unchanged files are neither read nor parsed, and `readText` reads a reused file from disk only when asked.
   // `useCache: false` parses everything; `paths` limits the rescan. Nothing is written here.
-  async function codeFacts(project, { paths = [], full = false, useCache = true } = {}) {
+  // recheck (spec 029, D-59): with a usable scan cache, check only these paths and take every other file from the
+  // cache. The result then has recheckable: true and changed: whether a rechecked file differs from the cache.
+  async function codeFacts(project, { paths = [], full = false, useCache = true, recheck } = {}) {
     if (evidenceProvider) {
       const facts = await evidenceProvider.scan({ paths: [] });
       const contents = new Map((facts.scan?.files ?? []).map((file) => [file.path, file.content]));
@@ -1642,10 +1651,22 @@ export function createSpecService({
     }
     const settings = scanSettings(project.settings?.scan);
     const cache = useCache ? await loadScanCache(store.paths.specDir) : null;
-    const inc = await incrementalScan(root, { cache, settings, paths, full });
-    const registry = createCachingRegistry(parserRegistry, inc.entries);
-    const provider = new BabelEvidenceProvider({ root, parserRegistry: registry, scanImpl: async () => inc.scan });
-    const facts = await provider.scan({ paths: [] });
+    const only = Array.isArray(recheck);
+    const inc = await incrementalScan(root, { cache, settings, paths: only ? recheck : paths, full, only });
+    const changed = inc.reparse.length > 0 || inc.drift.added.length > 0 || inc.drift.changed.length > 0 || inc.drift.removed.length > 0;
+    // Facts built from the cache alone depend only on the cache object (kept while scan.json is unchanged), so
+    // they are reused; building them means a code graph over every file (spec 029 plan 4).
+    const reusable = only && inc.usedCache && !changed;
+    let facts = reusable ? CACHED_FACTS.get(cache)?.get(inc.scan.revision) : undefined;
+    if (!facts) {
+      const registry = createCachingRegistry(parserRegistry, inc.entries);
+      const provider = new BabelEvidenceProvider({ root, parserRegistry: registry, scanImpl: async () => inc.scan });
+      facts = await provider.scan({ paths: [] });
+      if (reusable) {
+        if (!CACHED_FACTS.has(cache)) CACHED_FACTS.set(cache, new Map());
+        CACHED_FACTS.get(cache).set(inc.scan.revision, facts);
+      }
+    }
     const scanned = new Map(inc.scan.files.map((file) => [file.path, file]));
     const loaded = new Map();
     const readText = (path) => {
@@ -1677,7 +1698,10 @@ export function createSpecService({
         }
       }));
     };
-    return { facts, readText, preload, scanCache: inc.toCache(), drift: inc.drift, hadCache: inc.hadCache, settings, cache };
+    return {
+      facts, readText, preload, scanCache: inc.toCache(), drift: inc.drift, hadCache: inc.hadCache, settings, cache,
+      recheckable: only && inc.usedCache, changed
+    };
   }
 
   // Files the comparison may read: the code ends of live links and the locators of evidence those links cite.
@@ -2015,34 +2039,65 @@ export function createSpecService({
     // Verification states only when the cache was computed from this store (tasks.md A4).
     const cached = await store.readCache(VERIFICATION_CACHE).catch(() => null);
     const fresh = cached && cached.storeRevision === storeRevision && isObject(cached.verificationState);
-    const code = await codeFacts(project);
-    const scanned = new Set((code.facts.scan?.files ?? []).map((file) => file.path));
-    const infoByRef = codeInfoIndex(code.facts.codeGraph);
-    // Excerpts only from scanned source files, through the path guard (FR-007, tasks.md A2).
-    const readGuarded = async (path) => {
-      if (!scanned.has(path)) return null;
-      try {
-        await resolveInsideRoot(root, path, { mustExist: true });
-      } catch {
-        return null;
-      }
-      return code.readText(path);
+    const findings = items.filter((item) => item.type === "finding");
+
+    // Compiles from one set of code facts and records every source path the package looked at: line ranges come
+    // only through codeInfo and excerpts only through readGuarded (spec 029 tasks.md A3).
+    const compileWith = async (code, touched) => {
+      const scanFiles = code.facts.scan?.files ?? [];
+      if (!SCANNED_PATHS.has(scanFiles)) SCANNED_PATHS.set(scanFiles, new Set(scanFiles.map((file) => file.path)));
+      const scanned = SCANNED_PATHS.get(scanFiles);
+      const graph = code.facts.codeGraph ?? {};
+      if (!CODE_INFO.has(graph)) CODE_INFO.set(graph, codeInfoIndex(code.facts.codeGraph));
+      const infoByRef = CODE_INFO.get(graph);
+      // Excerpts only from scanned source files, through the path guard (FR-007, tasks.md A2).
+      const readGuarded = async (path) => {
+        touched.add(path);
+        if (!scanned.has(path)) return null;
+        try {
+          await resolveInsideRoot(root, path, { mustExist: true });
+        } catch {
+          return null;
+        }
+        return code.readText(path);
+      };
+      const codeInfo = (ref) => {
+        const info = infoByRef.get(ref) ?? null;
+        if (info?.path) touched.add(info.path);
+        return info;
+      };
+      // items and links are shared frozen records (store listItems { shared: true }); the package gets its own copy.
+      return structuredClone(await compileContextPackage({
+        target,
+        task: task === null ? null : task.trim(),
+        budget: budget ?? project.settings?.defaultBudget ?? 4000,
+        items,
+        links,
+        findings,
+        verificationState: fresh ? cached.verificationState : null,
+        verification: fresh ? "cached" : "not-run",
+        codeInfo,
+        readGuarded,
+        symbols: code.facts.symbols ?? [],
+        revisions: { storeRevision, codeRevision: prefixedRevision(code.facts.scan?.revision) }
+      }));
     };
-    // items and links are shared frozen records (store listItems { shared: true }); the package gets its own copy.
-    return structuredClone(await compileContextPackage({
-      target,
-      task: task === null ? null : task.trim(),
-      budget: budget ?? project.settings?.defaultBudget ?? 4000,
-      items,
-      links,
-      findings: items.filter((item) => item.type === "finding"),
-      verificationState: fresh ? cached.verificationState : null,
-      verification: fresh ? "cached" : "not-run",
-      codeInfo: (ref) => infoByRef.get(ref) ?? null,
-      readGuarded,
-      symbols: code.facts.symbols ?? [],
-      revisions: { storeRevision, codeRevision: prefixedRevision(code.facts.scan?.revision) }
-    }));
+
+    // D-59: code facts come from the last scan; only the files the package uses are checked, and if one changed
+    // the package is compiled again from rechecked facts. Without a usable scan cache this is one full scan.
+    let code = await codeFacts(project, { recheck: [] });
+    const checked = new Set();
+    for (let round = 0; ; round += 1) {
+      const touched = new Set();
+      const result = await compileWith(code, touched);
+      if (!code.recheckable) return result;
+      const unchecked = [...touched].filter((path) => !checked.has(path));
+      if (unchecked.length === 0 || round === CONTEXT_RECHECK_ROUNDS) return result;
+      for (const path of unchecked) checked.add(path);
+      const next = await codeFacts(project, { recheck: [...checked].sort() });
+      if (!next.changed && !code.changed) return result;
+      code = next;
+    }
   }
 
   // ---------- doctor (contract §3) ----------

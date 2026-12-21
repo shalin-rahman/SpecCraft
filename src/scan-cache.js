@@ -2,10 +2,10 @@
 // "Incremental sync steps"). The cache keeps each file's hash, stat and parse result, never its content.
 // Files are read as text and parsed only; nothing scanned is executed.
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { detectDrift } from "./platform-services.js";
-import { DEFAULT_SCAN_SETTINGS, compareWalkOrder, hash, scanRevision, walkSourceFiles } from "./repository-platform.js";
+import { DEFAULT_SCAN_SETTINGS, compareWalkOrder, hash, repositoryRootOf, scanRevision, walkSourceFiles } from "./repository-platform.js";
 import { stableStringify } from "./stable-json.js";
 
 export const SCAN_CACHE_VERSION = 1;
@@ -31,21 +31,45 @@ function isCacheShape(value) {
     Object.values(value.files).every((entry) => isObject(entry) && typeof entry.hash === "string");
 }
 
+function deepFreeze(value) {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) deepFreeze(value[key]);
+  }
+  return value;
+}
+
+// The last parsed cache per file, reused while the file's size, mtime and ctime are unchanged (spec 029 FR-004):
+// scan.json is about 26 MB at 10k files. Every caller gets the same deep-frozen object; none may change it.
+const LOADED = new Map();
+
 // Returns null when the cache is missing, unreadable, or written in another schema version.
 export async function loadScanCache(specDir) {
+  const file = join(specDir, ".cache", SCAN_CACHE_FILE);
+  let info;
   let text;
   try {
-    text = await readFile(join(specDir, ".cache", SCAN_CACHE_FILE), "utf8");
+    info = await stat(file);
+    const kept = LOADED.get(file);
+    if (kept && kept.size === info.size && kept.mtimeMs === info.mtimeMs && kept.ctimeMs === info.ctimeMs) return kept.value;
+    text = await readFile(file, "utf8");
   } catch (error) {
-    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+      LOADED.delete(file);
+      return null;
+    }
     throw error;
   }
+  let value = null;
   try {
-    const value = JSON.parse(text);
-    return isCacheShape(value) ? value : null;
+    const parsed = JSON.parse(text);
+    if (isCacheShape(parsed)) value = deepFreeze(parsed);
   } catch {
-    return null;
+    value = null;
   }
+  // Stat taken before the read: a file replaced in between has a new stat, so the next call reads it again.
+  LOADED.set(file, { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, value });
+  return value;
 }
 
 // Written to a temp name and renamed, so a crash never leaves half a file.
@@ -115,14 +139,18 @@ export async function incrementalScan(root, {
   settings = {},
   paths = [],
   full = false,
+  // With a usable cache: walk only `paths`, none when it is empty, and keep every other cached file (spec 029).
+  only = false,
   read = (absolute) => readFile(absolute, "utf8")
 } = {}) {
   const limits = scanSettings(settings);
   const settingsHash = scanSettingsHash(limits);
   const valid = full ? null : usableCache(cache, settingsHash);
   const previous = valid ?? {};
-  const scoped = Boolean(valid) && paths.length > 0;
-  const listing = await walkSourceFiles(root, { ...limits, paths: scoped ? paths : undefined });
+  const scoped = Boolean(valid) && (paths.length > 0 || only);
+  const listing = scoped && paths.length === 0
+    ? { root: repositoryRootOf(root), files: [], truncated: false }
+    : await walkSourceFiles(root, { ...limits, paths: scoped ? paths : undefined });
 
   const entries = {};
   const files = [];
@@ -147,7 +175,7 @@ export async function incrementalScan(root, {
     files.push({ path: found.path, language: found.language, bytes: found.size, hash: fileHash, content });
   }
 
-  let truncated = listing.truncated;
+  let truncated = listing.truncated || (only && Boolean(valid?.truncated));
   if (scoped) {
     // Files outside `paths` keep their cached entries unread (FR-007).
     for (const [path, old] of Object.entries(valid.files)) {
@@ -172,6 +200,8 @@ export async function incrementalScan(root, {
     reparse: reparse.sort(compareWalkOrder),
     drift,
     hadCache: isCacheShape(cache),
+    // True when the cache passed the parser and settings checks and was used.
+    usedCache: Boolean(valid),
     // Call after parsing: entries filled by the caching registry become the new cache.
     toCache: () => ({
       schemaVersion: SCAN_CACHE_VERSION,
