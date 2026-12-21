@@ -130,13 +130,13 @@ async function walkEntry(root, path, files, state, limits) {
   });
 }
 
-// Lists the supported files under `root` (or under `paths`, repository-relative) without reading them.
-// Callers check `paths` against the root first; this function only joins them.
 // The resolved repository root that walkSourceFiles reports, without walking.
 export function repositoryRootOf(root) {
   return ensureRepositoryRoot(root);
 }
 
+// Lists the supported files under `root` (or under `paths`, repository-relative) without reading them.
+// Callers check `paths` against the root first; this function only joins them.
 export async function walkSourceFiles(root, {
   maxFiles = DEFAULT_SCAN_SETTINGS.maxFiles,
   maxFileBytes = DEFAULT_SCAN_SETTINGS.maxFileBytes,

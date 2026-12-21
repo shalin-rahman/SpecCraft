@@ -470,3 +470,69 @@ test("suggested context is deterministic and agrees with sync candidates", () =>
   assert.ok(fromSync.length > 0);
   assert.deepEqual(first.sections.suggested, fromSync);
 }));
+
+// ---------- spec 029: context from the scan cache ----------
+
+// A service whose parser records every file it parses; a file served from the scan cache is never parsed.
+async function withCachedFixture(fn) {
+  const { createDefaultParserRegistry } = await import("../src/parser-adapter.js");
+  const real = createDefaultParserRegistry();
+  const parses = [];
+  const parserRegistry = { parse(file) { parses.push(file.path); return real.parse(file); } };
+  return withFixture(async (dir) => {
+    const service = createSpecService({ root: dir, actor: HUMAN, clock: FIXED_CLOCK, parserRegistry });
+    const cacheFile = join(dir, ".spec", ".cache", "scan.json");
+    // Today's behaviour, for comparison: no scan cache, so one full scan.
+    const fullScan = async (input) => {
+      const kept = await readFile(cacheFile, "utf8");
+      await rm(cacheFile);
+      try {
+        return stableStringify(await createSpecService({ root: dir, actor: HUMAN, clock: FIXED_CLOCK }).buildContext(input));
+      } finally {
+        await writeFile(cacheFile, kept);
+      }
+    };
+    return fn({ dir, service, parses, fullScan });
+  });
+}
+
+const CONTEXT_INPUT = { target: "REQ-0001", budget: 4000, task: "close membership" };
+
+test("context from the scan cache equals a full-scan package", () => withCachedFixture(async ({ service, parses, fullScan }) => {
+  await service.sync();
+  parses.length = 0;
+  const cached = stableStringify(await service.buildContext(CONTEXT_INPUT));
+  assert.deepEqual(parses, []);
+  assert.equal(cached, await fullScan(CONTEXT_INPUT));
+}));
+
+test("a changed linked file is rechecked and its excerpt is current", () => withCachedFixture(async ({ dir, service, parses, fullScan }) => {
+  await service.sync();
+  // Lines added above closeMembership move its range, so an excerpt from cached line numbers would be wrong.
+  const file = join(dir, "src", "membership.js");
+  const text = await readFile(file, "utf8");
+  await writeFile(file, `// moved-down-marker\n// second line\n${text.replace("Outstanding balance must be zero", "Balance must be zero first")}`);
+  parses.length = 0;
+  const manifest = await service.buildContext(CONTEXT_INPUT);
+  assert.ok(parses.includes("src/membership.js"), JSON.stringify(parses));
+  assert.match(manifest.rendered, /Balance must be zero first/);
+  assert.doesNotMatch(manifest.rendered, /Outstanding balance must be zero/);
+  assert.equal(stableStringify(manifest), await fullScan(CONTEXT_INPUT));
+}));
+
+test("an unrelated changed file is not read", () => withCachedFixture(async ({ dir, service, parses }) => {
+  await service.sync();
+  const before = stableStringify(await service.buildContext(CONTEXT_INPUT));
+  // D-59: routes.js is not part of REQ-0001's package, so the build neither rechecks nor parses it.
+  await writeFile(join(dir, "src", "routes.js"), "export const routes = [];\n// unrelated-edit-marker\n");
+  parses.length = 0;
+  const after = await service.buildContext(CONTEXT_INPUT);
+  assert.deepEqual(parses, []);
+  assert.doesNotMatch(after.rendered, /unrelated-edit-marker/);
+  assert.equal(stableStringify(after), before);
+}));
+
+test("no scan cache: one full scan as before", () => withCachedFixture(async ({ service, parses }) => {
+  await service.buildContext(CONTEXT_INPUT);
+  assert.deepEqual([...parses].sort(), ["src/membership.js", "src/routes.js", "src/transactions.js", "test/membership.test.js"]);
+}));

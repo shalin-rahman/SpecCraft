@@ -173,6 +173,60 @@ test("paths limits the rescan and keeps other entries", () => withRepo(async (ro
   assert.deepEqual(second.scan.files.map((file) => file.path), ["src/a.js", "src/b.js", "src/c.js"]);
 }));
 
+// ---------- spec 029 T001 recheck-only scan ----------
+
+test("only with no paths reads no file and keeps the cache", () => withRepo(async (root) => {
+  const first = await runOnce(root);
+  // Edited on disk but not named in paths: an only-scan must not notice it (D-59).
+  await writeFile(join(root, "src", "b.js"), "export const beta = 4;\n");
+  const second = await runOnce(root, { cache: first.next, only: true });
+  assert.deepEqual(second.reads, []);
+  assert.deepEqual(second.parses, []);
+  assert.equal(second.usedCache, true);
+  assert.equal(second.scan.revision, first.scan.revision);
+  assert.equal(second.drift.drifted, false);
+  assert.equal(stableStringify(second.next), stableStringify(first.next));
+}));
+
+test("only rechecks a changed file and reports drift", () => withRepo(async (root) => {
+  const first = await runOnce(root);
+  await writeFile(join(root, "src", "a.js"), "export function alpha() {\n  return 5;\n}\n");
+  await writeFile(join(root, "src", "b.js"), "export const beta = 5;\n");
+  const second = await runOnce(root, { cache: first.next, only: true, paths: ["src/a.js"] });
+  assert.deepEqual(second.reads, [join(root, "src", "a.js")]);
+  assert.deepEqual(second.parses, ["src/a.js"]);
+  assert.deepEqual(second.drift.changed, ["src/a.js"]);
+  assert.deepEqual(second.next.files["src/b.js"], first.next.files["src/b.js"]);
+  assert.deepEqual(second.scan.files.map((file) => file.path), ["src/a.js", "src/b.js", "src/c.js"]);
+}));
+
+test("only without a usable cache walks everything", () => withRepo(async (root) => {
+  const result = await runOnce(root, { cache: null, only: true });
+  assert.equal(result.usedCache, false);
+  assert.deepEqual(result.parses, ["src/a.js", "src/b.js", "src/c.js"]);
+  assert.equal(result.scan.revision, (await scanRepository(root)).revision);
+  const stale = await runOnce(root, { cache: { ...result.next, parserVersion: PARSER_VERSION + 1 }, only: true });
+  assert.equal(stale.usedCache, false);
+  assert.equal(stale.parses.length, 3);
+}));
+
+// ---------- spec 029 T002 cache kept in memory ----------
+
+test("loadScanCache returns the kept cache until the file changes", () => withRepo(async (root) => {
+  const specDir = join(root, ".spec");
+  const { next } = await runOnce(root);
+  await saveScanCache(specDir, next);
+  const first = await loadScanCache(specDir);
+  assert.equal(await loadScanCache(specDir), first);
+  assert.ok(Object.isFrozen(first.files["src/a.js"].parsed));
+  await saveScanCache(specDir, { ...next, revision: `${next.revision}-changed` });
+  const second = await loadScanCache(specDir);
+  assert.notEqual(second, first);
+  assert.equal(second.revision, `${next.revision}-changed`);
+  await rm(join(specDir, ".cache"), { recursive: true });
+  assert.equal(await loadScanCache(specDir), null);
+}));
+
 // ---------- T005 caching registry ----------
 
 test("returns cached parse for unchanged hash", () => {
